@@ -1,0 +1,11 @@
+{
+  "name": "@rental/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {"@rental/contracts": "workspace:*", "@rental/db": "workspace:*", "@rental/domain": "workspace:*"}
+}

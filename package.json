@@ -1,9 +1,28 @@
 {
   "name": "rental",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.29.0",
-  "engines": { "node": ">=24.0.0 <25", "pnpm": "12.29.0" },
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "pnpm": "12.29.0"
+  },
   "scripts": {
-    "verify": "node -e \"console.log('verify: no packages yet')\""
+    "typecheck": "node scripts/run-recursive.mjs typecheck && tsc --noEmit -p scripts/tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "check:versions": "node scripts/check-exact-versions.mjs",
+    "check:files": "node scripts/check-file-names.mjs",
+    "test": "vitest run --testTimeout=30000",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
   }
 }

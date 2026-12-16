@@ -1,0 +1,46 @@
+// Регресійні тести правил ESLint: кожне порушення соглашень ТЗ має бути впіймане, а дозволені винятки — ні.
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+const eslint = new ESLint();
+const lint = async (filePath: string, code: string) => {
+  const [result] = await eslint.lintText(code, { filePath });
+  return result?.messages.filter((m) => m.severity === 2) ?? [];
+};
+
+const violations: [string, string, string][] = [
+  ["web ↛ db", "apps/web/src/x.ts", 'import { x } from "@rental/db"; export const y = x;'],
+  ["web ↛ domain", "apps/web/src/x.ts", 'import { x } from "@rental/domain/price"; export const y = x;'],
+  ["api ↛ worker", "apps/api/src/x.ts", 'import { x } from "@rental/worker"; export const y = x;'],
+  ["worker ↛ api", "apps/worker/src/x.ts", 'import { x } from "@rental/api"; export const y = x;'],
+  ["domain ↛ db", "packages/domain/src/x.ts", 'import { x } from "@rental/db"; export const y = x;'],
+  ["domain ↛ node", "packages/domain/src/x.ts", 'import { readFileSync } from "node:fs"; export const y = readFileSync;'],
+  ["domain ↛ redis", "packages/domain/src/x.ts", 'import { Redis } from "ioredis"; export const y = Redis;'],
+  ["contracts ↛ domain", "packages/contracts/src/x.ts", 'import { x } from "@rental/domain"; export const y = x;'],
+  ["заборонена axios", "apps/api/src/x.ts", 'import axios from "axios"; export const y = axios;'],
+  ["заборонена lodash", "apps/web/src/x.ts", 'import { map } from "lodash"; export const y = map;'],
+  ["заборонена tanstack", "apps/web/src/x.ts", 'import { useQuery } from "@tanstack/react-query"; export const y = useQuery;'],
+  ["export default", "apps/api/src/x.ts", "export default 1;"],
+  ["new Date()", "apps/api/src/x.ts", "export const n = new Date();"],
+  ["Date.now()", "packages/domain/src/x.ts", "export const n = Date.now();"],
+  ["process.env", "apps/api/src/x.ts", "export const n = process.env.X;"],
+  ["сирий SQL", "apps/api/src/x.ts", "declare const sql: (s: TemplateStringsArray) => string; export const q = sql`select 1`;"],
+  ["гроші як number", "packages/contracts/src/x.ts", "export interface P { price: number }"],
+];
+
+const allowed: [string, string, string][] = [
+  ["process.env у config", "apps/api/src/config/env.ts", "export const n = process.env.X;"],
+  ["годинник", "packages/domain/src/clock.ts", "export const now = () => new Date();"],
+  ["default export Next", "apps/web/src/app/page.tsx", "export default function Page() { return null; }"],
+  ["сирий SQL у db/src/sql", "packages/db/src/sql/q.ts", "declare const sql: (s: TemplateStringsArray) => string; export const q = sql`select 1`;"],
+  ["api → domain", "apps/api/src/x.ts", 'import { x } from "@rental/domain"; export const y = x;'],
+];
+
+describe("ESLint-соглашения", () => {
+  it.each(violations)("ловить: %s", async (_name, file, code) => {
+    expect(await lint(file, code)).not.toHaveLength(0);
+  });
+  it.each(allowed)("дозволяє: %s", async (_name, file, code) => {
+    expect(await lint(file, code)).toEqual([]);
+  });
+});
