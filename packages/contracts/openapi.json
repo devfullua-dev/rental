@@ -3412,6 +3412,12 @@
           },
           "depositMinor": {
             "$ref": "#/components/schemas/MinorUnits"
+          },
+          "lateFeePerHourMinor": {
+            "$ref": "#/components/schemas/MinorUnits"
+          },
+          "lateFeeDayCapMinor": {
+            "$ref": "#/components/schemas/MinorUnits"
           }
         },
         "required": [
@@ -3422,7 +3428,9 @@
           "discountPercent",
           "subtotalCentiMinor",
           "totalMinor",
-          "depositMinor"
+          "depositMinor",
+          "lateFeePerHourMinor",
+          "lateFeeDayCapMinor"
         ],
         "additionalProperties": false
       },
@@ -3751,6 +3759,9 @@
           "deposit": {
             "$ref": "#/components/schemas/MinorUnits"
           },
+          "lateFeePerHour": {
+            "$ref": "#/components/schemas/MinorUnits"
+          },
           "maintenanceMinutes": {
             "type": "integer",
             "minimum": 0,
@@ -3764,6 +3775,7 @@
           "days7plus",
           "weekendPercent",
           "deposit",
+          "lateFeePerHour",
           "maintenanceMinutes"
         ],
         "additionalProperties": false

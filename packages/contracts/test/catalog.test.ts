@@ -22,7 +22,7 @@ describe("CatalogQuery", () => {
 
 describe("Tariff", () => {
   it("коефіцієнт вихідних — ціле число відсотків", () => {
-    const base = { currency: "PLN", day1: 5000, days2to6: 4500, days7plus: 4000, deposit: 20000, maintenanceMinutes: 180 };
+    const base = { currency: "PLN", day1: 5000, days2to6: 4500, days7plus: 4000, deposit: 20000, lateFeePerHour: 500, maintenanceMinutes: 180 };
     expect(Tariff.safeParse({ ...base, weekendPercent: 125 }).success).toBe(true);
     expect(Tariff.safeParse({ ...base, weekendPercent: 1.25 }).success).toBe(false);
   });

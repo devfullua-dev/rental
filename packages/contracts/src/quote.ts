@@ -42,6 +42,9 @@ export const Quote = z
     /** Підсумок після знижки, округлений один раз. */
     totalMinor: MinorUnits,
     depositMinor: MinorUnits,
+    /** Ставки пізнього повернення, зафіксовані при бронюванні (сума по частинах). */
+    lateFeePerHourMinor: MinorUnits,
+    lateFeeDayCapMinor: MinorUnits,
   })
   .strict();
 export type Quote = z.infer<typeof Quote>;

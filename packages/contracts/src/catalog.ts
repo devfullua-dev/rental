@@ -17,6 +17,8 @@ export const Tariff = z
     /** Коефіцієнт вихідних у відсотках: 125 = ×1.25. Ціле, без плаваючої точки. */
     weekendPercent: z.int().min(100).max(500),
     deposit: MinorUnits,
+    /** Штраф за кожну почату годину прострочення, не більше ціни доби за кожну прострочену добу. */
+    lateFeePerHour: MinorUnits,
     /** Час обслуговування після повернення, хвилини. */
     maintenanceMinutes: z.int().nonnegative(),
   })

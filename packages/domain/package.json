@@ -3,9 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
   },
-  "dependencies": {"@rental/contracts": "workspace:*"}
+  "dependencies": {
+    "@date-fns/tz": "1.5.0",
+    "@rental/contracts": "workspace:*",
+    "date-fns": "4.4.0"
+  }
 }
