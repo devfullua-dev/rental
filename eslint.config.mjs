@@ -11,6 +11,10 @@ const FORBIDDEN_PACKAGES = [
 ];
 const forbiddenPatterns = [{ group: FORBIDDEN_PACKAGES, message: "Залежність заборонена ТЗ." }];
 
+/** Перевід у часовий пояс пункту — лише в packages/domain/src/zoned-time.ts. */
+const TZ_MODULE = "packages/domain/src/zoned-time.ts";
+const tzPattern = { group: ["date-fns", "date-fns/*", "@date-fns/*"], message: "Часові пояси — лише через модуль zoned-time у domain." };
+
 /** Межі імпортів між пакетами. */
 const boundary = (packages, message) => ({
   group: packages.flatMap((p) => [p, `${p}/*`]),
@@ -19,7 +23,12 @@ const boundary = (packages, message) => ({
 
 const restrictImports = (...extra) => [
   "error",
-  { patterns: [...forbiddenPatterns, ...extra] },
+  { patterns: [...forbiddenPatterns, tzPattern, ...extra] },
+];
+
+const DOMAIN_BOUNDARIES = [
+  boundary(["@rental/db", "@rental/api", "@rental/worker", "@rental/web"], "domain залежить лише від contracts."),
+  { group: ["drizzle-orm", "drizzle-orm/*", "pg", "ioredis", "bullmq", "@nestjs/*", "next", "next/*", "node:*", "fs", "http", "https", "net"], message: "domain не знає про базу, HTTP, Redis і середовище." },
 ];
 
 /** Файли, де Next.js вимагає експорт за замовчуванням. */
@@ -56,11 +65,12 @@ export default tseslint.config(
   {
     files: ["packages/domain/**"],
     rules: {
-      "no-restricted-imports": restrictImports(
-        boundary(["@rental/db", "@rental/api", "@rental/worker", "@rental/web"], "domain залежить лише від contracts."),
-        { group: ["drizzle-orm", "drizzle-orm/*", "pg", "ioredis", "bullmq", "@nestjs/*", "next", "next/*", "node:*", "fs", "http", "https", "net"], message: "domain не знає про базу, HTTP, Redis і середовище." },
-      ),
+      "no-restricted-imports": restrictImports(...DOMAIN_BOUNDARIES),
     },
+  },
+  {
+    files: [TZ_MODULE],
+    rules: { "no-restricted-imports": ["error", { patterns: [...forbiddenPatterns, ...DOMAIN_BOUNDARIES] }] },
   },
   {
     files: ["packages/contracts/**"],
