@@ -12,7 +12,7 @@
     "lint": "eslint . --max-warnings=0",
     "check:versions": "node scripts/check-exact-versions.mjs",
     "check:files": "node scripts/check-file-names.mjs",
-    "test": "vitest run --testTimeout=30000",
+    "test": "vitest run --testTimeout=30000 --coverage",
     "verify": "node scripts/verify.mjs",
     "openapi:generate": "node scripts/openapi.ts",
     "check:openapi": "node scripts/openapi.ts --check"
