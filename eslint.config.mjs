@@ -13,6 +13,9 @@ const forbiddenPatterns = [{ group: FORBIDDEN_PACKAGES, message: "Залежні
 
 /** Перевід у часовий пояс пункту — лише в packages/domain/src/zoned-time.ts. */
 const TZ_MODULE = "packages/domain/src/zoned-time.ts";
+/** Redis — лише через єдиний модуль packages/db/src/redis.ts. */
+const REDIS_MODULE = "packages/db/src/redis.ts";
+const redisPattern = { regex: "^(ioredis|redis|@redis/.+)$", message: "Redis — лише через модуль packages/db/src/redis.ts." };
 const tzPattern = { group: ["date-fns", "date-fns/*", "@date-fns/*"], message: "Часові пояси — лише через модуль zoned-time у domain." };
 
 /** Межі імпортів між пакетами. */
@@ -23,8 +26,10 @@ const boundary = (packages, message) => ({
 
 const restrictImports = (...extra) => [
   "error",
-  { patterns: [...forbiddenPatterns, tzPattern, ...extra] },
+  { patterns: [...forbiddenPatterns, tzPattern, redisPattern, ...extra] },
 ];
+
+const DB_BOUNDARY = boundary(["@rental/api", "@rental/worker", "@rental/web"], "db не імпортує застосунки.");
 
 const DOMAIN_BOUNDARIES = [
   boundary(["@rental/db", "@rental/api", "@rental/worker", "@rental/web"], "domain залежить лише від contracts."),
@@ -83,10 +88,12 @@ export default tseslint.config(
   {
     files: ["packages/db/**"],
     rules: {
-      "no-restricted-imports": restrictImports(
-        boundary(["@rental/api", "@rental/worker", "@rental/web"], "db не імпортує застосунки."),
-      ),
+      "no-restricted-imports": restrictImports(DB_BOUNDARY),
     },
+  },
+  {
+    files: [REDIS_MODULE],
+    rules: { "no-restricted-imports": ["error", { patterns: [...forbiddenPatterns, tzPattern, DB_BOUNDARY] }] },
   },
   {
     files: ["apps/web/**"],
