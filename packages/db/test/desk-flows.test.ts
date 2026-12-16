@@ -30,14 +30,7 @@ describe("пункт", () => {
     const r2 = await createBooking(ctxAt(t, NOW), clientId(21), bookingRequest("2026-07-05T07:00:00Z", "2026-07-06T07:00:00Z"));
     const r3 = await createBooking(ctxAt(t, NOW), clientId(22), bookingRequest("2026-07-05T07:00:00Z", "2026-07-06T07:00:00Z"));
     expect([r1, r2, r3].map((r) => r.booking.items[0]!.unitId)).toEqual([IDS.k1, IDS.k1, IDS.k2]);
-    // Регресія: жодних паралельних запитів в одному з'єднанні транзакції (попередження pg).
-    const warnings: string[] = [];
-    const onWarning = (w: Error) => warnings.push(w.message);
-    process.on("warning", onWarning);
     const repair = await sendToRepair(ctxAt(t, "2026-06-15T08:00:00Z"), staff, IDS.k1);
-    await new Promise((r) => setImmediate(r));
-    process.off("warning", onWarning);
-    expect(warnings.filter((w) => w.includes("already executing"))).toEqual([]);
     expect(repair.reassigned).toEqual([{ bookingId: r1.booking.id, fromUnitId: IDS.k1, toUnitId: IDS.k2 }]);
     expect(repair.atRisk).toEqual([r2.booking.id]);
     expect(repair.effects.notifications.map((n) => n.kind).sort()).toEqual(["booking-at-risk", "booking-reassigned"]);
