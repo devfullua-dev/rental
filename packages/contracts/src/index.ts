@@ -1,2 +1,3 @@
-// Zod-схеми запитів і відповідей, каталог помилок, каталог задач.
-export const packageName = "@rental/contracts";
+export * from "./primitives.ts";
+export * from "./field-errors.ts";
+export * from "./errors.ts";
