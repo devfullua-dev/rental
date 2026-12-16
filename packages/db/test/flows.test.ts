@@ -1,0 +1,100 @@
+// Потоки клієнта на справжньому PostgreSQL.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  FlowError, autoCancelUnconfirmed, cancelBooking, confirmBooking, createBooking, deliverNotification, getCancellationQuote, markNoShow, schema,
+} from "../src/index.ts";
+import { type TestDb, startPostgres } from "./containers.ts";
+import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
+
+let t: TestDb;
+const NOW = "2026-06-01T08:00:00Z";
+
+const slug = async (p: Promise<unknown>) => {
+  try {
+    await p;
+    return null;
+  } catch (err) {
+    if (err instanceof FlowError) return err.slug;
+    throw err;
+  }
+};
+
+beforeAll(async () => {
+  t = await startPostgres();
+  await seedFixture(t);
+}, 240_000);
+afterAll(async () => t?.stop());
+
+describe("створення броні", () => {
+  it("модель: одиницю призначає система, ціна зафіксована", async () => {
+    const r = await createBooking(ctxAt(t, NOW), clientId(1), bookingRequest("2026-06-03T07:00:00Z", "2026-06-04T07:00:00Z"));
+    expect(r.booking).toMatchObject({ status: "created", items: [{ inventoryNumber: "K-001" }], quote: { totalMinor: 80_000 } });
+    expect(r.effects.jobs.map((j) => j.name)).toEqual(["booking.expire-unconfirmed"]);
+  });
+  it("повтор з тим самим ключем повертає той самий результат без нових ефектів", async () => {
+    const req = bookingRequest("2026-06-05T07:00:00Z", "2026-06-06T07:00:00Z");
+    const first = await createBooking(ctxAt(t, NOW), clientId(2), req);
+    const again = await createBooking(ctxAt(t, NOW), clientId(2), req);
+    expect(again).toMatchObject({ replayed: true, booking: { id: first.booking.id } });
+    expect(again.effects.notifications).toEqual([]);
+    expect(await slug(createBooking(ctxAt(t, NOW), clientId(2), { ...req, contact: { ...req.contact, name: "Інша" } }))).toBe("idempotency-conflict");
+  });
+  it("інтервал у минулому — помилка", async () => {
+    expect(await slug(createBooking(ctxAt(t, NOW), clientId(3), bookingRequest("2026-05-31T07:00:00Z", "2026-06-02T07:00:00Z")))).toBe("booking-in-past");
+  });
+  it("50 одночасних броней останньої одиниці — успішна рівно одна", async () => {
+    // Одна байдарка вже зайнята на цей інтервал — лишається остання.
+    await createBooking(ctxAt(t, NOW), clientId(4), bookingRequest("2026-06-10T07:00:00Z", "2026-06-11T07:00:00Z"));
+    const results = await Promise.allSettled(
+      Array.from({ length: 50 }, (_, i) => createBooking(ctxAt(t, NOW), clientId(i + 10), bookingRequest("2026-06-10T07:00:00Z", "2026-06-11T07:00:00Z"))),
+    );
+    const ok = results.filter((r) => r.status === "fulfilled");
+    const refused = results.filter((r) => r.status === "rejected").map((r) => (r as PromiseRejectedResult).reason);
+    expect(ok).toHaveLength(1);
+    expect(refused).toHaveLength(49);
+    for (const e of refused) expect(e).toMatchObject({ slug: "unit-unavailable", missing: [{ modelId: IDS.kayak, required: 1, available: 0 }] });
+  });
+  it("комплект з нестачею однієї частини — нічого не заброньовано, відповідь каже, чого бракує", async () => {
+    const paddleOnly = bookingRequest("2026-06-20T07:00:00Z", "2026-06-21T07:00:00Z", { kind: "model", modelId: IDS.paddle });
+    await createBooking(ctxAt(t, NOW), clientId(5), paddleOnly);
+    const before = await t.db.select().from(schema.unitHolds);
+    const err = await createBooking(ctxAt(t, NOW), clientId(6), bookingRequest("2026-06-20T07:00:00Z", "2026-06-21T07:00:00Z", { kind: "kit", kitId: IDS.kit })).catch((e: unknown) => e);
+    expect(err).toMatchObject({ slug: "unit-unavailable", missing: [{ modelId: IDS.paddle, required: 2, available: 1 }] });
+    expect(await t.db.select().from(schema.unitHolds)).toHaveLength(before.length);
+  });
+});
+
+describe("життєвий цикл", () => {
+  it("підтвердження, відміна з утриманням, звільнення одиниці", async () => {
+    const { booking } = await createBooking(ctxAt(t, NOW), clientId(7), bookingRequest("2026-06-02T07:00:00Z", "2026-06-03T07:00:00Z"));
+    const confirmed = await confirmBooking(ctxAt(t, "2026-06-01T09:00:00Z"), clientId(7), booking.id);
+    expect(confirmed.booking.status).toBe("confirmed");
+    expect(confirmed.effects.jobs[0]).toMatchObject({ name: "booking.mark-no-show", runAt: new Date("2026-06-02T10:00:00Z") });
+    expect(await slug(confirmBooking(ctxAt(t, NOW), clientId(8), booking.id))).toBe("forbidden");
+    expect(await getCancellationQuote(ctxAt(t, "2026-06-01T10:00:00Z"), clientId(7), booking.id)).toMatchObject({ free: false, retainedMinor: 80_000 });
+    const cancelled = await cancelBooking(ctxAt(t, "2026-06-01T10:00:00Z"), clientId(7), booking.id);
+    expect(cancelled.booking).toMatchObject({ status: "cancelled", cancelReason: "client", retainedMinor: 80_000 });
+    expect(cancelled.effects.released).toEqual([{ locationId: IDS.loc, modelId: IDS.kayak }]);
+    expect((await cancelBooking(ctxAt(t, "2026-06-01T10:05:00Z"), clientId(7), booking.id)).replayed).toBe(true);
+  });
+  it("авто-відміна і «не прийшов» спрацьовують рівно раз і лише після дедлайну", async () => {
+    const a = await createBooking(ctxAt(t, NOW), clientId(9), bookingRequest("2026-06-25T07:00:00Z", "2026-06-26T07:00:00Z"));
+    expect((await autoCancelUnconfirmed(ctxAt(t, "2026-06-01T09:59:00Z"), a.booking.id)).notifications).toEqual([]);
+    expect((await autoCancelUnconfirmed(ctxAt(t, "2026-06-01T10:00:00Z"), a.booking.id)).notifications).toHaveLength(1);
+    expect((await autoCancelUnconfirmed(ctxAt(t, "2026-06-01T10:01:00Z"), a.booking.id)).notifications).toEqual([]);
+
+    const b = await createBooking(ctxAt(t, NOW), clientId(9), bookingRequest("2026-06-26T07:00:00Z", "2026-06-27T07:00:00Z"));
+    await confirmBooking(ctxAt(t, NOW), clientId(9), b.booking.id);
+    expect((await markNoShow(ctxAt(t, "2026-06-26T09:59:00Z"), b.booking.id)).notifications).toEqual([]);
+    expect((await markNoShow(ctxAt(t, "2026-06-26T10:00:00Z"), b.booking.id)).released).toHaveLength(1);
+    expect((await markNoShow(ctxAt(t, "2026-06-26T11:00:00Z"), b.booking.id)).notifications).toEqual([]);
+  });
+});
+
+describe("уведомлення", () => {
+  it("рівно один раз за dedupeKey", async () => {
+    const data = { dedupeKey: "x:1", userId: clientId(1), kind: "booking-created" as const, bookingId: null, offerId: null, money: null, requestId: "r" };
+    expect(await deliverNotification(t.db, data, new Date(NOW))).toBe(true);
+    expect(await deliverNotification(t.db, data, new Date(NOW))).toBe(false);
+  });
+});
