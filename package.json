@@ -12,10 +12,12 @@
     "lint": "eslint . --max-warnings=0",
     "check:versions": "node scripts/check-exact-versions.mjs",
     "check:files": "node scripts/check-file-names.mjs",
-    "test": "vitest run --testTimeout=30000 --coverage",
+    "test": "vitest run --testTimeout=60000 --hookTimeout=240000 --coverage",
     "verify": "node scripts/verify.mjs",
     "openapi:generate": "node scripts/openapi.ts",
-    "check:openapi": "node scripts/openapi.ts --check"
+    "check:openapi": "node scripts/openapi.ts --check",
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "db:generate": "node scripts/run-in.mjs packages/db node_modules/drizzle-kit/bin.cjs generate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

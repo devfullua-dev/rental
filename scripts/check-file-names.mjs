@@ -19,7 +19,8 @@ for (const file of files) {
     const isLast = i === parts.length - 1;
     if (isLast && ALLOWED.has(part)) continue;
     if (/^\d{4}-[a-z0-9-]+\.md$/.test(part)) continue; // ADR: NNNN-назва.md
-    if (/^\d{4}_[a-z0-9_]+\.sql$/.test(part)) continue; // назви міграцій drizzle-kit
+    if (/^\d{4}_[a-z0-9_-]+\.sql$/.test(part)) continue; // назви міграцій drizzle-kit
+    if (/^(\d{4}_snapshot|_journal)\.json$/.test(part)) continue; // метадані drizzle-kit
     const name = isLast && !/^\.[^.]+$/.test(part) ? part.replace(/(\.d)?\.[a-z0-9]+$/i, "") : part;
     if (KEBAB.test(name) || NEXT_SEGMENT.test(name)) continue;
     errors.push(`${file}: «${part}» не в kebab-case`);
