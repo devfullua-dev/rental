@@ -84,5 +84,9 @@ export const CancellationQuote = z
   .strict();
 export type CancellationQuote = z.infer<typeof CancellationQuote>;
 
-export const CancelBookingRequest = z.object({ bookingId: Id }).strict();
+/** Дії над бронею з форм (працюють без JS): id у тілі запиту. */
+export const BookingActionRequest = z.object({ bookingId: Id }).strict();
+export type BookingActionRequest = z.infer<typeof BookingActionRequest>;
+
+export const CancelBookingRequest = BookingActionRequest;
 export type CancelBookingRequest = z.infer<typeof CancelBookingRequest>;

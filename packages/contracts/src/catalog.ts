@@ -86,6 +86,8 @@ export const ModelDetail = z
   .strict();
 export type ModelDetail = z.infer<typeof ModelDetail>;
 
+export const ModelIdParams = z.object({ id: Id }).strict();
+
 export const AVAILABILITY_DAYS = 60;
 
 export const AvailabilityQuery = z.object({ locationId: Id, from: LocalDate }).strict();

@@ -8,3 +8,5 @@ export * from "./booking.ts";
 export * from "./waitlist.ts";
 export * from "./desk.ts";
 export * from "./notifications.ts";
+export * from "./jobs.ts";
+export * from "./routes.ts";
