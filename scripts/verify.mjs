@@ -2,7 +2,7 @@
 // pnpm викликається через npm_execpath, щоб працювати і без глобального `pnpm` у PATH.
 import { spawnSync } from "node:child_process";
 
-const STEPS = ["typecheck", "lint", "check:versions", "check:files", "test"];
+const STEPS = ["typecheck", "lint", "check:versions", "check:files", "check:openapi", "test"];
 const execPath = process.env.npm_execpath;
 if (!execPath) {
   console.error("verify: запускайте через `pnpm verify`");
