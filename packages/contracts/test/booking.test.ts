@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { CreateBookingRequest, FineRequest, ScheduleQuery, toFieldErrors } from "../src/index.ts";
+
+const id = "6f1c1b7e-8a4b-4c39-9a51-3b7f2a9d1e01";
+const valid = {
+  idempotencyKey: "0b8f6a52-6c1e-4f0e-9a1d-2f3b4c5d6e7f",
+  locationId: id,
+  target: { kind: "kit", kitId: id },
+  interval: { startsAt: "2026-05-01T10:00:00+03:00", endsAt: "2026-05-03T10:00:00+03:00" },
+  contact: { name: " Олена ", phone: "+380 67 123-45-67", email: "olena@example.com" },
+};
+
+describe("CreateBookingRequest", () => {
+  it("round-trip: розібране значення збігається з введеним (окрім обрізаних пробілів)", () => {
+    const parsed = CreateBookingRequest.parse(valid);
+    expect(parsed).toEqual({ ...valid, contact: { ...valid.contact, name: "Олена" } });
+  });
+  it("помилки контактів прив'язані до полів", () => {
+    const r = CreateBookingRequest.safeParse({ ...valid, contact: { name: "  ", phone: "abc", email: "" } });
+    expect(toFieldErrors(r.error!)).toEqual([
+      { path: "contact.name", code: "required" },
+      { path: "contact.phone", code: "invalid" },
+      { path: "contact.email", code: "invalid" },
+    ]);
+  });
+  it("без ключа ідемпотентності — помилка", () => {
+    const { idempotencyKey: _omit, ...rest } = valid;
+    expect(toFieldErrors(CreateBookingRequest.safeParse(rest).error!)).toEqual([{ path: "idempotencyKey", code: "required" }]);
+  });
+});
+
+describe("FineRequest", () => {
+  it("штраф за пізнє повернення рахує лише система", () => {
+    expect(FineRequest.safeParse({ idempotencyKey: id, bookingId: id, kind: "late-return", amountMinor: 100 }).success).toBe(false);
+  });
+  it("нульовий штраф — помилка, а не «безкоштовно»", () => {
+    expect(FineRequest.safeParse({ idempotencyKey: id, bookingId: id, kind: "damage", amountMinor: 0 }).success).toBe(false);
+  });
+});
+
+describe("ScheduleQuery", () => {
+  it("приймає days із рядка URL і обмежує діапазон", () => {
+    expect(ScheduleQuery.parse({ from: "2026-05-01", days: "7" })).toEqual({ from: "2026-05-01", days: 7 });
+    expect(ScheduleQuery.safeParse({ from: "2026-05-01", days: "" }).success).toBe(false);
+    expect(ScheduleQuery.safeParse({ from: "2026-05-01", days: "15" }).success).toBe(false);
+    expect(ScheduleQuery.safeParse({ from: "2026-05-01", days: "1.5" }).success).toBe(false);
+  });
+});

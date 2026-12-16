@@ -4,3 +4,7 @@ export * from "./errors.ts";
 export * from "./auth.ts";
 export * from "./catalog.ts";
 export * from "./quote.ts";
+export * from "./booking.ts";
+export * from "./waitlist.ts";
+export * from "./desk.ts";
+export * from "./notifications.ts";
