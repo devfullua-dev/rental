@@ -117,7 +117,9 @@ export const sendToRepair = async (ctx: FlowContext, staff: Staff, unitId: strin
       await tx.update(units).set({ inRepairSince: ctx.now }).where(eq(units.id, unitId));
 
       const holds = await tx.select().from(unitHolds).where(and(eq(unitHolds.unitId, unitId), eq(unitHolds.active, true), gt(unitHolds.blockedUntil, ctx.now)));
-      const statuses = await Promise.all(holds.map(async (h) => (h.bookingId ? (await loadBookingRow(tx, h.bookingId)).status : null)));
+      // Послідовно: одна транзакція — одне з'єднання, паралельні запити в ньому недопустимі.
+      const statuses: (string | null)[] = [];
+      for (const h of holds) statuses.push(h.bookingId ? (await loadBookingRow(tx, h.bookingId)).status : null);
       // Видана одиниця фізично в клієнта — її бронь не переносимо.
       const movable = holds.filter((_, i) => statuses[i] === "created" || statuses[i] === "confirmed");
       const effects = noEffects();
