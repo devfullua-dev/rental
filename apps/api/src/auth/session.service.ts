@@ -15,7 +15,13 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 export const readCookie = (req: Request, name: string): string | null => {
   for (const part of (req.header("cookie") ?? "").split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === name) return decodeURIComponent(v.join("="));
+    if (k !== name) continue;
+    // Зіпсований cookie (некоректне %-кодування) — це «не увійшов», а не 500 (регресія: URIError).
+    try {
+      return decodeURIComponent(v.join("="));
+    } catch {
+      return null;
+    }
   }
   return null;
 };

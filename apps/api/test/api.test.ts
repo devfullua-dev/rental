@@ -57,6 +57,10 @@ describe("загальне", () => {
 });
 
 describe("сесія і ролі", () => {
+  it("зіпсований cookie сесії — 401, а не 500 (регресія: URIError у decodeURIComponent)", async () => {
+    const res = await fetch(`${h.url}/auth/session`, { headers: { cookie: "rental_session=%E0%A4%A" } });
+    expect(res.status).toBe(401);
+  });
   it("вхід вибором користувача; клієнт не має доступу до пункту, співробітник — до броні", async () => {
     const c = client(h);
     expect((await c.login(OLENA)).body!.user.name).toBe("Олена Коваль");
