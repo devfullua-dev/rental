@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { fineAction, issueAction, receiveAction, repairAction } from "../actions/desk-actions.ts";
 import { idleState } from "../lib/action-state.ts";
 import { formatMoney } from "../lib/format.ts";
+import { fineInput } from "../lib/money-input.ts";
 import { t } from "../lib/i18n.ts";
 import { HiddenField, SelectField, TextField } from "./field.tsx";
 import { FormStatus } from "./form-status.tsx";
@@ -47,7 +48,7 @@ export const ReceiveForm = ({ bookingId, label }: { bookingId: string; label: st
 export const FineForm = ({ bookings, currency, idempotencyKey }: { bookings: { id: string; label: string }[]; currency: string; idempotencyKey: string }) => {
   const [state, action, pending] = useActionState(fineAction, idleState());
   // У браузері сума перевіряється тією ж схемою, що й на сервері (після переводу в мінорні одиниці).
-  const { clientErrors, onChange } = useInstantValidation(FineRequest, (raw) => ({ ...raw, amountMinor: toMinorPreview(raw.amountMinor) }));
+  const { clientErrors, onChange } = useInstantValidation(FineRequest, fineInput);
   const errors = { ...state.fieldErrors, ...clientErrors };
   return (
     <form action={action} onChange={onChange} noValidate>
@@ -56,18 +57,13 @@ export const FineForm = ({ bookings, currency, idempotencyKey }: { bookings: { i
         options={bookings.map((b) => ({ value: b.id, label: b.label }))} />
       <SelectField form="fine" name="kind" label={t("desk.fineKind")} defaultValue={state.values.kind} error={errors.kind}
         options={FineKind.options.map((k) => ({ value: k, label: t(`penaltyKinds.${k}`) }))} />
-      <TextField form="fine" name="amountMinor" label={t("desk.fineAmount", { currency })} defaultValue={state.values.amountMinor} error={errors.amountMinor} required />
+      {/* Поле в основних одиницях (гривні/злоті), тож і назва — amount; у схему йде amountMinor. */}
+      <TextField form="fine" name="amount" label={t("desk.fineAmount", { currency })} defaultValue={state.values.amount} error={errors.amountMinor} required />
       <button type="submit" disabled={pending}>{t("desk.fineSubmit")}</button>
       <FormStatus problem={state.problem} />
       {state.data ? <p className="success" role="status">{t("desk.done")}</p> : null}
     </form>
   );
-};
-
-const toMinorPreview = (value: unknown): number | undefined => {
-  if (typeof value !== "string") return undefined;
-  const m = /^(\d{1,9})(?:[.,](\d{1,2}))?$/.exec(value.trim());
-  return m ? Number(m[1]) * 100 + Number((m[2] ?? "0").padEnd(2, "0")) : Number.NaN;
 };
 
 export const RepairForm = ({ units }: { units: { id: string; label: string }[] }) => {

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { refresh, updateTag } from "next/cache";
 import { type ActionState, invalidState, problemState, successState } from "../lib/action-state.ts";
 import { api } from "../lib/api.ts";
+import { fineInput } from "../lib/money-input.ts";
 import { fieldErrorMap, formToObject, formValues } from "../lib/form-data.ts";
 import { availabilityTag, bookingTags, catalogTag, modelTag } from "../lib/tags.ts";
 
@@ -34,7 +35,7 @@ export async function fineAction(_prev: ActionState<Booking>, fd: FormData): Pro
   const values = formValues(fd);
   const raw = formToObject(fd);
   // Сума вводиться в гривнях/злотих з копійками; у мінорні одиниці — цілочисельно, без плаваючої точки.
-  const parsed = FineRequest.safeParse({ ...raw, amountMinor: toMinor(raw.amountMinor) });
+  const parsed = FineRequest.safeParse(fineInput(raw));
   if (!parsed.success) return invalidState(fieldErrorMap(parsed.error), values);
   const r = await api(ROUTES.fine, { body: parsed.data });
   if (!r.ok) return problemState(r.problem, values);
@@ -57,10 +58,3 @@ export async function repairAction(_prev: ActionState<RepairResponse>, fd: FormD
   return successState(r.data, values);
 }
 
-/** «123,45» чи «123.45» → 12345. Інший формат — undefined, і схема поверне помилку поля. */
-const toMinor = (value: unknown): number | undefined => {
-  if (typeof value !== "string") return undefined;
-  const m = /^(\d{1,9})(?:[.,](\d{1,2}))?$/.exec(value.trim());
-  if (!m) return Number.NaN;
-  return Number(m[1]) * 100 + Number((m[2] ?? "0").padEnd(2, "0"));
-};

@@ -19,7 +19,7 @@ describe("штраф", () => {
     const first = randomUUID();
     const form = (key: string, amount: string) => {
       const fd = new FormData();
-      for (const [k, v] of Object.entries({ idempotencyKey: key, bookingId: "5eed0004-0000-4000-8000-000000000001", kind: "damage", amountMinor: amount })) fd.set(k, v);
+      for (const [k, v] of Object.entries({ idempotencyKey: key, bookingId: "5eed0004-0000-4000-8000-000000000001", kind: "damage", amount })) fd.set(k, v);
       return fd;
     };
     const s1 = await fineAction(idleState(), form(first, "200,50"));
