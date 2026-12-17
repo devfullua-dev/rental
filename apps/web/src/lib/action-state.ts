@@ -32,3 +32,17 @@ export const problemState = <T>(problem: ProblemDetails, values: Record<string, 
 export const successState = <T>(data: T, values: Record<string, string> = {}): ActionState<T> => ({
   status: "success", fieldErrors: {}, problem: null, missing: [], values, data,
 });
+
+/** Поля інтервалу, за якими клієнт стає в чергу. */
+export const WAITLIST_INTERVAL_FIELDS = ["locationId", "interval.startsAt", "interval.endsAt"] as const;
+
+/**
+ * Чи показувати «Ви в черзі»: запис у чергу вдався саме на той інтервал, що зараз у формі броні.
+ * Без JavaScript відповідь на «Стати в чергу» несе лише стан черги, а стан броні порожній —
+ * тоді звіряти нема з чим, і запис стосується інтервалу, який щойно надіслано.
+ */
+export const isJoinedWaitlist = (booking: ActionState<unknown>, waitlist: ActionState<unknown>): boolean => {
+  if (waitlist.data === null) return false;
+  const current = Object.keys(booking.values).length > 0 ? booking.values : waitlist.values;
+  return WAITLIST_INTERVAL_FIELDS.every((k) => waitlist.values[k] === current[k]);
+};
