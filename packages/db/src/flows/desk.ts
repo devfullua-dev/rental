@@ -130,8 +130,8 @@ export const sendToRepair = async (ctx: FlowContext, staff: Staff, unitId: strin
       // Послідовно: одна транзакція — одне з'єднання, паралельні запити в ньому недопустимі.
       const statuses: (string | null)[] = [];
       for (const h of holds) statuses.push(h.bookingId ? (await loadBookingRow(tx, h.bookingId)).status : null);
-      // Видана одиниця фізично в клієнта — її бронь не переносимо.
-      const movable = holds.filter((_, i) => statuses[i] === "created" || statuses[i] === "confirmed");
+      // Видана одиниця фізично в клієнта — її бронь не переносимо. Пропозиції листа очікування переносяться.
+      const movable = holds.filter((h, i) => h.offerId !== null || statuses[i] === "created" || statuses[i] === "confirmed");
       const effects = noEffects();
       const result = await rehomeHolds(tx, movable, [unitId], effects);
       effects.invalidate.push(...availabilityTags(unit.locationId, [unit.modelId]));

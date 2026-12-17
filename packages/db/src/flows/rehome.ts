@@ -1,9 +1,11 @@
 // Перенесення утримань броней на іншу одиницю тієї самої моделі (ремонт, пізнє повернення).
 // Без вільної одиниці бронь стає «під загрозою», а її утримання знімається, щоб не блокувати факт.
+// Утримання пропозицій листа очікування теж переносяться; якщо нікуди — пропозиція закривається,
+// а запис повертається в чергу (регресія: утримання пропозиції блокувало прийом і лишалось на одиниці в ремонті).
 import { reassign } from "@rental/domain";
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import type { Tx } from "../client.ts";
-import { bookings, unitHolds } from "../schema.ts";
+import { bookings, unitHolds, waitlistEntries, waitlistOffers } from "../schema.ts";
 import { type Effects, availabilityTags } from "./context.ts";
 import { loadUnits } from "./occupancy.ts";
 
@@ -20,13 +22,13 @@ export const rehomeHolds = async (
   excludeUnitIds: readonly string[],
   effects: Effects,
 ): Promise<RehomeResult> => {
-  const bookingHolds = holds.filter((h) => h.bookingId !== null);
-  if (bookingHolds.length === 0) return { reassigned: [], atRisk: [] };
-  const locationId = bookingHolds[0]!.locationId;
-  const modelIds = [...new Set(bookingHolds.map((h) => h.modelId))];
+  const movingHolds = holds.filter((h) => h.bookingId !== null || h.offerId !== null);
+  if (movingHolds.length === 0) return { reassigned: [], atRisk: [] };
+  const locationId = movingHolds[0]!.locationId;
+  const modelIds = [...new Set(movingHolds.map((h) => h.modelId))];
   const unitList = await loadUnits(tx, locationId, modelIds);
-  const from = new Date(Math.min(...bookingHolds.map((h) => h.startsAt.getTime())));
-  const to = new Date(Math.max(...bookingHolds.map((h) => h.blockedUntil.getTime())));
+  const from = new Date(Math.min(...movingHolds.map((h) => h.startsAt.getTime())));
+  const to = new Date(Math.max(...movingHolds.map((h) => h.blockedUntil.getTime())));
   // Ідентичність — утримання, а не бронь: комплект тримає кілька одиниць однієї моделі,
   // і кожне його утримання має лишатись на своїй одиниці (регресія: перенос на «сусідню» одиницю тієї ж броні).
   const others = unitList.length === 0 ? [] : await tx.select().from(unitHolds).where(and(
@@ -35,34 +37,37 @@ export const rehomeHolds = async (
   const occupancy = others.map((h) => ({ unitId: h.unitId, bookingId: h.id, start: h.startsAt, blockedUntil: h.blockedUntil }));
 
   const byHold = reassign({
-    affected: bookingHolds.map((h) => ({ bookingId: h.id, modelId: h.modelId, unitId: h.unitId, start: h.startsAt, blockedUntil: h.blockedUntil })),
+    affected: movingHolds.map((h) => ({ bookingId: h.id, modelId: h.modelId, unitId: h.unitId, start: h.startsAt, blockedUntil: h.blockedUntil })),
     units: unitList,
     occupancy,
     excludeUnitIds,
   });
-  const holdById = new Map(bookingHolds.map((h) => [h.id, h]));
+  const holdById = new Map(movingHolds.map((h) => [h.id, h]));
+  const isBooking = (holdId: string) => holdById.get(holdId)!.bookingId !== null;
   const result: RehomeResult = {
-    reassigned: byHold.reassigned.map((r) => ({ ...r, bookingId: holdById.get(r.bookingId)!.bookingId! })),
-    atRisk: [...new Set(byHold.atRisk.map((id) => holdById.get(id)!.bookingId!))],
+    reassigned: byHold.reassigned.filter((r) => isBooking(r.bookingId)).map((r) => ({ ...r, bookingId: holdById.get(r.bookingId)!.bookingId! })),
+    atRisk: [...new Set(byHold.atRisk.filter(isBooking).map((id) => holdById.get(id)!.bookingId!))],
   };
 
-  const owners = await tx
-    .select({ id: bookings.id, userId: bookings.userId })
-    .from(bookings)
-    .where(inArray(bookings.id, bookingHolds.map((h) => h.bookingId!)));
+  const bookingIds = movingHolds.flatMap((h) => (h.bookingId ? [h.bookingId] : []));
+  const owners = bookingIds.length === 0 ? [] : await tx.select({ id: bookings.id, userId: bookings.userId }).from(bookings).where(inArray(bookings.id, bookingIds));
   const userOf = new Map(owners.map((o) => [o.id, o.userId]));
 
   for (const r of byHold.reassigned) {
     const hold = holdById.get(r.bookingId)!;
-    const bookingId = hold.bookingId!;
     // Exclusion constraint перевірить і цей перенос у момент фіксації.
     await tx.update(unitHolds).set({ unitId: r.toUnitId }).where(eq(unitHolds.id, hold.id));
+    // Пропозиція просто переїжджає на іншу одиницю: клієнт ще не має броні, повідомляти нема про що.
+    if (hold.bookingId === null) continue;
+    const bookingId = hold.bookingId;
     effects.notifications.push({
       dedupeKey: `booking-reassigned:${hold.id}:${r.toUnitId}`, userId: userOf.get(bookingId)!, kind: "booking-reassigned",
       bookingId, offerId: null, money: null,
     });
   }
-  for (const holdId of byHold.atRisk) await tx.update(unitHolds).set({ active: false }).where(eq(unitHolds.id, holdId));
+  for (const holdId of byHold.atRisk.filter(isBooking)) await tx.update(unitHolds).set({ active: false }).where(eq(unitHolds.id, holdId));
+  const lostOffers = [...new Set(byHold.atRisk.filter((id) => !isBooking(id)).map((id) => holdById.get(id)!.offerId!))];
+  for (const offerId of lostOffers) await withdrawOffer(tx, offerId, effects);
   for (const bookingId of result.atRisk) {
     await tx.update(bookings).set({ atRisk: true }).where(eq(bookings.id, bookingId));
     effects.notifications.push({
@@ -71,4 +76,20 @@ export const rehomeHolds = async (
   }
   effects.invalidate.push(...availabilityTags(locationId, modelIds));
   return result;
+};
+
+/**
+ * Пропозицію більше нічим забезпечити: утримання знімаються, пропозиція закривається як «спливла»,
+ * запис знову чекає в черзі (воркер запропонує місце, щойно воно з'явиться).
+ */
+const withdrawOffer = async (tx: Tx, offerId: string, effects: Effects) => {
+  const closed = await tx.update(waitlistOffers).set({ status: "expired" }).where(and(eq(waitlistOffers.id, offerId), eq(waitlistOffers.status, "pending"))).returning();
+  await tx.update(unitHolds).set({ active: false }).where(and(eq(unitHolds.offerId, offerId), eq(unitHolds.active, true)));
+  const offer = closed[0];
+  if (!offer) return;
+  const [entry] = await tx.update(waitlistEntries).set({ status: "waiting" }).where(and(eq(waitlistEntries.id, offer.entryId), eq(waitlistEntries.status, "offered"))).returning();
+  if (!entry) return;
+  effects.notifications.push({
+    dedupeKey: `waitlist-offer-expired:${offerId}`, userId: entry.userId, kind: "waitlist-offer-expired", bookingId: null, offerId, money: null,
+  });
 };
