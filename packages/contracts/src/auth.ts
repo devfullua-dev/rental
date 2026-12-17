@@ -18,3 +18,7 @@ export type SessionResponse = z.infer<typeof SessionResponse>;
 
 export const UserListResponse = z.object({ users: z.array(UserSummary) }).strict();
 export type UserListResponse = z.infer<typeof UserListResponse>;
+
+/** Перевірка готовності для балансувальника: база доступна. Redis не обов'язковий. */
+export const HealthResponse = z.object({ status: z.literal("ok"), redis: z.enum(["up", "down"]) }).strict();
+export type HealthResponse = z.infer<typeof HealthResponse>;

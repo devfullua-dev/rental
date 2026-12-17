@@ -1,6 +1,6 @@
 // Реєстр маршрутів API: єдине джерело для валідації в api, клієнта у web і OpenAPI.
 import type { z } from "zod";
-import { LoginRequest, SessionResponse, UserListResponse } from "./auth.ts";
+import { HealthResponse, LoginRequest, SessionResponse, UserListResponse } from "./auth.ts";
 import { AvailabilityQuery, AvailabilityResponse, CatalogQuery, CatalogResponse, ModelDetail, ModelIdParams } from "./catalog.ts";
 import { BookingActionRequest, BookingIdParams, BookingResponse, CancellationQuote, CreateBookingRequest } from "./booking.ts";
 import { DeskTodayResponse, FineRequest, IssueRequest, RepairRequest, RepairResponse, ReturnRequest, ReturnResponse, ScheduleQuery, ScheduleResponse } from "./desk.ts";
@@ -29,6 +29,7 @@ const V = "validation-failed" as const;
 const AUTH = ["unauthenticated", "forbidden"] as const;
 
 export const ROUTES = {
+  health: { method: "get", path: "/health", summary: "Готовність", access: "public", status: 200, response: HealthResponse, errors: ["service-unavailable"] },
   listUsers: { method: "get", path: "/auth/users", summary: "Користувачі сиду для входу", access: "public", status: 200, response: UserListResponse, errors: [] },
   login: { method: "post", path: "/auth/session", summary: "Вхід", access: "public", body: LoginRequest, status: 200, response: SessionResponse, errors: [V, "not-found"] },
   getSession: { method: "get", path: "/auth/session", summary: "Поточна сесія", access: "authenticated", status: 200, response: SessionResponse, errors: ["unauthenticated"] },

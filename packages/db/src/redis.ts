@@ -47,7 +47,9 @@ export const createRedis = (url: string): Redis =>
   });
 
 /** Підключення для BullMQ: вимагає maxRetriesPerRequest = null. */
-export const createBullConnection = (url: string): Redis => new Redis(url, { maxRetriesPerRequest: null });
+export type BullConnection = Redis;
+
+export const createBullConnection = (url: string): BullConnection => new Redis(url, { maxRetriesPerRequest: null });
 
 export const createCacheStore = (redis: Redis, logger: RedisLogger): CacheStore => {
   const inflight = new Map<string, Promise<unknown>>();

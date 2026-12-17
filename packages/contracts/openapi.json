@@ -5,6 +5,61 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Готовність",
+        "x-access": "public",
+        "parameters": [
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-problem-types": [
+              "/problems/internal"
+            ]
+          },
+          "503": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-problem-types": [
+              "/problems/service-unavailable"
+            ]
+          }
+        }
+      }
+    },
     "/auth/users": {
       "get": {
         "operationId": "listUsers",
@@ -2795,6 +2850,27 @@
           "bookingId",
           "kind",
           "amountMinor"
+        ],
+        "additionalProperties": false
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "redis": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "redis"
         ],
         "additionalProperties": false
       },
