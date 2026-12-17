@@ -1,7 +1,7 @@
 // Процес-воркер: виконує задачі BullMQ і періодично звіряє стан з PostgreSQL.
 import { QUEUE_NAME } from "@rental/contracts";
 import { BULL_PREFIX, createBullConnection, createDb } from "@rental/db";
-import { Worker } from "bullmq";
+import { UnrecoverableError, Worker } from "bullmq";
 import type { DestinationStream } from "pino";
 import type { Clock } from "./clock/clock.ts";
 import type { WorkerConfig } from "./config/env.ts";
@@ -46,7 +46,7 @@ export const createWorkerApp = (deps: WorkerDeps): WorkerApp => {
     const requestId = typeof job?.data?.requestId === "string" ? job.data.requestId : "unknown";
     void withRequestId(requestId, async () => {
       // Остаточна помилка видна оператору (level error), проміжна — warn із номером спроби.
-      const final = !job || job.attemptsMade >= (job.opts.attempts ?? 1);
+      const final = !job || err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
       logger[final ? "error" : "warn"]({ job: job?.name, jobId: job?.id, attempt: job?.attemptsMade, err: err.message }, final ? "job failed permanently" : "job failed, will retry");
     });
   });

@@ -4,7 +4,9 @@ import { type JobName, JobName as JobNameSchema, parseJobData } from "@rental/co
 import {
   type Db, type Effects, type FlowContext, atRiskBookingsFor, autoCancelUnconfirmed, deliverNotification, expireOffer, handleOverdue, restoreAtRisk, markNoShow, offerReleased,
 } from "@rental/db";
+import { UnrecoverableError } from "bullmq";
 import { randomUUID } from "node:crypto";
+import { ZodError } from "zod";
 import type { Logger } from "pino";
 import type { Clock } from "./clock/clock.ts";
 
@@ -38,31 +40,44 @@ export const offerReleasedPlace = async (deps: HandlerDeps, locationId: string, 
   await applyEffects(deps, await offerReleased(ctxOf(deps, requestId), locationId, modelId), requestId);
 };
 
+/**
+ * Невалідні ім'я чи дані задачі повтор не виправить: задача одразу остаточно падає (видно оператору як error),
+ * а не крутиться 8 спроб. Регресія: ZodError повторювався з backoff, як тимчасовий збій.
+ */
+const parseOrFail = <T>(parse: () => T): T => {
+  try {
+    return parse();
+  } catch (err) {
+    if (err instanceof ZodError) throw new UnrecoverableError(`invalid job: ${err.issues.map((i) => i.path.join(".") || "name").join(", ")}`);
+    throw err;
+  }
+};
+
 export const runJob = async (deps: HandlerDeps, rawName: string, rawData: unknown): Promise<void> => {
-  const name: JobName = JobNameSchema.parse(rawName);
+  const name: JobName = parseOrFail(() => JobNameSchema.parse(rawName));
   switch (name) {
     case "booking.expire-unconfirmed": {
-      const d = parseJobData(name, rawData);
+      const d = parseOrFail(() => parseJobData(name, rawData));
       return applyEffects(deps, await autoCancelUnconfirmed(ctxOf(deps, d.requestId), d.bookingId), d.requestId);
     }
     case "booking.mark-no-show": {
-      const d = parseJobData(name, rawData);
+      const d = parseOrFail(() => parseJobData(name, rawData));
       return applyEffects(deps, await markNoShow(ctxOf(deps, d.requestId), d.bookingId), d.requestId);
     }
     case "booking.handle-overdue": {
-      const d = parseJobData(name, rawData);
+      const d = parseOrFail(() => parseJobData(name, rawData));
       return applyEffects(deps, await handleOverdue(ctxOf(deps, d.requestId), d.bookingId), d.requestId);
     }
     case "waitlist.expire-offer": {
-      const d = parseJobData(name, rawData);
+      const d = parseOrFail(() => parseJobData(name, rawData));
       return applyEffects(deps, await expireOffer(ctxOf(deps, d.requestId), d.offerId), d.requestId);
     }
     case "waitlist.offer-released": {
-      const d = parseJobData(name, rawData);
+      const d = parseOrFail(() => parseJobData(name, rawData));
       return offerReleasedPlace(deps, d.locationId, d.modelId, d.requestId);
     }
     case "notification.deliver": {
-      const d = parseJobData(name, rawData);
+      const d = parseOrFail(() => parseJobData(name, rawData));
       await deliverNotification(deps.db, d, deps.clock.now());
       return;
     }
