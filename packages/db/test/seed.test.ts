@@ -10,9 +10,10 @@ let b: TestDb;
 
 const dump = async (db: Db) => ({
   bookings: await db.select().from(schema.bookings).orderBy(asc(schema.bookings.id)),
-  holds: (await db.select().from(schema.unitHolds)).map(({ id: _id, ...h }) => h).sort((x, y) => `${x.bookingId}${x.unitId}`.localeCompare(`${y.bookingId}${y.unitId}`)),
+  // Повні рядки разом з id: випадковий id теж робив би дані різними між запусками (регресія для notifications).
+  holds: await db.select().from(schema.unitHolds).orderBy(asc(schema.unitHolds.id)),
   penalties: await db.select().from(schema.penalties).orderBy(asc(schema.penalties.id)),
-  notifications: (await db.select().from(schema.notifications)).map(({ id: _id, ...n }) => n).sort((x, y) => x.dedupeKey.localeCompare(y.dedupeKey)),
+  notifications: await db.select().from(schema.notifications).orderBy(asc(schema.notifications.id)),
 });
 
 beforeAll(async () => {

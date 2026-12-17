@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  FlowError, pendingOutbox, autoCancelUnconfirmed, cancelBooking, confirmBooking, createBooking, deliverNotification, getCancellationQuote, markNoShow, schema,
+  FlowError, pendingOutbox, autoCancelUnconfirmed, cancelBooking, confirmBooking, createBooking, deliverNotification, getCancellationQuote, markNoShow, notificationId, schema,
 } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
@@ -97,6 +97,21 @@ describe("уведомлення", () => {
     const data = { dedupeKey: "x:1", userId: clientId(1), kind: "booking-created" as const, bookingId: null, offerId: null, money: null, requestId: "r" };
     expect(await deliverNotification(t.db, data, new Date(NOW))).toBe(true);
     expect(await deliverNotification(t.db, data, new Date(NOW))).toBe(false);
+  });
+
+  it("паралельна доставка (задача + reconciler): рівно один запис, без помилок унікальності", async () => {
+    const data = { dedupeKey: "x:parallel", userId: clientId(2), kind: "booking-created" as const, bookingId: null, offerId: null, money: null, requestId: "r" };
+    const results = await Promise.all(Array.from({ length: 20 }, () => deliverNotification(t.db, data, new Date(NOW))));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const rows = (await t.db.select().from(schema.notifications)).filter((n) => n.dedupeKey === "x:parallel");
+    expect(rows.map((n) => n.id)).toEqual([notificationId("x:parallel")]);
+  });
+
+  it("id детермінований з dedupeKey: той самий ключ — той самий UUID, різні ключі — різні", () => {
+    const id = notificationId("booking-created:5eed0009-0000-4000-8000-000000000001");
+    expect(id).toBe(notificationId("booking-created:5eed0009-0000-4000-8000-000000000001"));
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(notificationId("booking-created:5eed0009-0000-4000-8000-000000000002")).not.toBe(id);
   });
 });
 
