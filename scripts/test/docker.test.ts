@@ -55,6 +55,17 @@ describe("секрети", () => {
   });
 });
 
+describe("сід у compose", () => {
+  it("детермінований: фіксований SEED_ANCHOR за замовчуванням і сід лише в порожню базу", () => {
+    const text = read(COMPOSE);
+    const anchor = /SEED_ANCHOR:\s*\$\{SEED_ANCHOR:-([^}]+)\}/.exec(text)?.[1];
+    expect(anchor).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    // Round-trip: рядок розбирається в ту саму мить, без нормалізації недійсної дати.
+    expect(new Date(anchor!).toISOString().replace(".000Z", "Z")).toBe(anchor);
+    expect(text).toMatch(/SEED_MODE:\s*\$\{SEED_MODE:-if-empty\}/);
+  });
+});
+
 describe(".env.example", () => {
   const documented = new Set([...read(".env.example").matchAll(/^#?\s*([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]!));
 

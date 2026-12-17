@@ -79,6 +79,9 @@ services:
     environment:
       DATABASE_URL_FILE: /run/rental-secrets/database-url
       SEED_MODE: ${SEED_MODE:-if-empty}
+      # ТЗ: сід детермінований — при кожному старті з порожньої бази ті самі дані, включно з датами.
+      # Броні рахуються від цього якоря (минулий і наступний місяць відносно нього); перевизначається через env.
+      SEED_ANCHOR: ${SEED_ANCHOR:-2026-12-17T09:00:00Z}
     volumes:
       - *secrets-ro
     depends_on:
