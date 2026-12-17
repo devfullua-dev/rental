@@ -1,0 +1,172 @@
+# Увесь стек однією командою: docker compose up --build  →  http://localhost:8088 (порт: HTTP_PORT)
+# Порядок старту: secrets-init → postgres, redis (healthy) → setup (міграції + сід, завершився) → api ×2, worker
+#                 → web (після healthy api) → nginx (після healthy api і web).
+# Паролів у репозиторії немає: їх генерує secrets-init у томі secrets при першому старті.
+# Повне скидання (дані й секрети разом): docker compose down -v
+name: rental
+
+x-secrets-volume: &secrets-ro
+  type: volume
+  source: secrets
+  target: /run/rental-secrets
+  read_only: true
+
+x-db-env: &db-env
+  DATABASE_URL_FILE: /run/rental-secrets/database-url
+  REDIS_URL_FILE: /run/rental-secrets/redis-url
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-worker-build: &worker-build
+  context: .
+  dockerfile: apps/worker/Dockerfile
+
+services:
+  secrets-init:
+    image: redis:8.12.2-alpine
+    entrypoint: ["/bin/sh", "/init/init-secrets.sh"]
+    environment:
+      DB_USER: rental
+      DB_NAME: rental
+      DB_HOST: postgres
+      REDIS_HOST: redis
+    volumes:
+      - secrets:/secrets
+      - ./infra/secrets/init-secrets.sh:/init/init-secrets.sh:ro
+    restart: "no"
+
+  postgres:
+    image: postgres:18.7-alpine3.25
+    environment:
+      POSTGRES_USER: rental
+      POSTGRES_DB: rental
+      POSTGRES_PASSWORD_FILE: /run/rental-secrets/db-password
+    volumes:
+      # PostgreSQL 18: дані в /var/lib/postgresql/18/docker, том монтується на батьківську теку.
+      - pgdata:/var/lib/postgresql
+      - *secrets-ro
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # Через TCP: тимчасовий сервер initdb слухає лише сокет, тож healthy означає справжній сервер.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rental", "-d", "rental"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.12.2-alpine
+    command: ["redis-server", "/run/rental-secrets/redis.conf"]
+    volumes:
+      - *secrets-ro
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/rental-secrets/redis-password)\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Міграції + сід (packages/db/src/setup.ts). if-empty: сід лише в порожню базу, наявні дані не перезаписуються.
+  setup:
+    build: *worker-build
+    image: rental-worker:local
+    command: ["node", "/app/packages/db/src/setup.ts"]
+    environment:
+      DATABASE_URL_FILE: /run/rental-secrets/database-url
+      SEED_MODE: ${SEED_MODE:-if-empty}
+    volumes:
+      - *secrets-ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: rental-api:local
+    deploy:
+      replicas: 2
+    environment:
+      <<: *db-env
+      PORT: "4000"
+      DB_POOL_SIZE: "10"
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_TTL_HOURS: "24"
+      CACHE_TTL_SECONDS: "60"
+      TRUST_PROXY: "true"
+    volumes:
+      - *secrets-ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+
+  worker:
+    build: *worker-build
+    image: rental-worker:local
+    environment:
+      <<: *db-env
+      DB_POOL_SIZE: "5"
+      WORKER_CONCURRENCY: "8"
+      RECONCILE_INTERVAL_SECONDS: "30"
+      OUTBOX_GRACE_SECONDS: "60"
+      RECONCILE_BATCH: "500"
+      HEALTH_FILE: /tmp/worker-heartbeat
+    volumes:
+      - *secrets-ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: rental-web:local
+    environment:
+      # Server Components і Server Actions ходять до api через внутрішній балансувальник nginx.
+      API_URL: http://nginx:8081
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    depends_on:
+      api:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.31.11-alpine
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8088}:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  secrets:
