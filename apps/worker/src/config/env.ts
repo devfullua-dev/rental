@@ -1,4 +1,5 @@
 // Конфігурація воркера: читається з середовища й перевіряється схемою Zod при старті. Усі змінні обов'язкові.
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 
 const int = (min: number, max: number) => z.string().regex(/^\d+$/).transform(Number).pipe(z.int().min(min).max(max));
@@ -14,6 +15,8 @@ export const WorkerConfig = z.object({
   /** Скільки чекати доставки уведомлення через чергу, перш ніж доставити з outbox. */
   OUTBOX_GRACE_SECONDS: int(0, 3_600),
   RECONCILE_BATCH: int(1, 10_000),
+  /** Файл пульсу для healthcheck контейнера: оновлюється після кожної успішної звірки. */
+  HEALTH_FILE: z.string().refine(isAbsolute, "очікується абсолютний шлях"),
 });
 export type WorkerConfig = z.infer<typeof WorkerConfig>;
 

@@ -6,6 +6,8 @@ import {
   loadNotifications, redisReady, runMigrations, runSeed, cancelBooking, offerReleased,
 } from "@rental/db";
 import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Writable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { WorkerConfig } from "../src/config/env.ts";
@@ -42,6 +44,7 @@ beforeAll(async () => {
   config = {
     DATABASE_URL: pg.getConnectionUri(), DB_POOL_SIZE: 8, REDIS_URL: redis.getConnectionUrl(), LOG_LEVEL: "info",
     WORKER_CONCURRENCY: 4, RECONCILE_INTERVAL_SECONDS: 3_600, OUTBOX_GRACE_SECONDS: 0, RECONCILE_BATCH: 1_000,
+    HEALTH_FILE: join(tmpdir(), `worker-heartbeat-${randomUUID()}`),
   };
 }, 240_000);
 
