@@ -33,8 +33,8 @@ export const BookingForm = ({ target, locations, defaults, idempotencyKey, waitl
   const v = { ...state.values, ...waitState.values };
   const targetFields = target.kind === "model" ? { "target.kind": "model", "target.modelId": target.modelId } : { "target.kind": "kit", "target.kitId": target.kitId };
 
-  if (state.data) {
-    const b = state.data;
+  if (state.data?.kind === "booking") {
+    const b = state.data.booking;
     return (
       <section>
         <h2 className="success">{t("book.summary")}</h2>
@@ -52,7 +52,7 @@ export const BookingForm = ({ target, locations, defaults, idempotencyKey, waitl
 
   // Запис у чергу — окрема форма з інтервалом і контактами, на які щойно прийшла відмова.
   // Кнопка з formAction у формі броні без JavaScript не повертала стан черги: запис створювався, а сторінка про це мовчала.
-  const waitValues = Object.entries(state.values).filter(([name]) => name !== "idempotencyKey" && name !== "waitlistKey");
+  const waitValues = Object.entries(state.values).filter(([name]) => name !== "idempotencyKey" && name !== "waitlistKey" && name !== "intent");
 
   return (
     <>
@@ -69,7 +69,14 @@ export const BookingForm = ({ target, locations, defaults, idempotencyKey, waitl
         <TextField form="book" type="tel" name="contact.phone" label={t("book.phone")} defaultValue={v["contact.phone"]} error={errors["contact.phone"]} required />
         <TextField form="book" type="email" name="contact.email" label={t("book.email")} defaultValue={v["contact.email"]} error={errors["contact.email"]} required />
       </fieldset>
-      <button type="submit" disabled={pending}>{t("book.submit")}</button>
+      {state.data?.kind === "preview" ? (
+        <section aria-labelledby="book-preview">
+          <h2 id="book-preview">{t("book.preview")}</h2>
+          <QuoteView quote={state.data.quote} />
+        </section>
+      ) : null}
+      <button type="submit" name="intent" value="preview" disabled={pending}>{t("book.calculate")}</button>
+      <button type="submit" name="intent" value="book" disabled={pending}>{t("book.submit")}</button>
       <FormStatus problem={state.problem} missing={state.missing} modelNames={modelNames} />
     </form>
     {state.problem === "unit-unavailable" && !joined ? (

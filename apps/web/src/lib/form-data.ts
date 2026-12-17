@@ -30,3 +30,6 @@ export const fieldErrorMap = (error: z.ZodError): FieldErrorMap =>
 
 /** Форма броні несе й ключ запису в чергу; схема броні (strict) його не приймає. */
 export const withoutWaitlistKey = ({ waitlistKey: _w, ...rest }: Record<string, unknown>): Record<string, unknown> => rest;
+
+/** Поля лише форми броні (ключ черги, кнопка-намір); у запит API вони не йдуть. */
+export const withoutFormOnlyFields = ({ waitlistKey: _w, intent: _i, ...rest }: Record<string, unknown>): Record<string, unknown> => rest;

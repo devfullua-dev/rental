@@ -103,3 +103,24 @@ describe("ключі ідемпотентності форм", () => {
     expect(state.problem).toBe("already-on-waitlist");
   });
 });
+
+describe("регресія: підсумок до бронювання", () => {
+  it("intent=preview рахує ціну без створення броні; без intent-поля в запиті API", async () => {
+    const { createBookingAction } = await import("../src/actions/booking-actions.ts");
+    const { idleState } = await import("../src/lib/action-state.ts");
+    const { ROUTES } = await import("@rental/contracts");
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({
+      intent: "preview", idempotencyKey: randomUUID(), waitlistKey: randomUUID(), locationId: randomUUID(), "target.kind": "model", "target.modelId": randomUUID(),
+      "interval.startsAt": "2027-08-10T10:00", "interval.endsAt": "2027-08-11T10:00",
+      "contact.name": "Олена", "contact.phone": "+380671234567", "contact.email": "olena@example.com",
+    })) fd.set(k, v);
+    fetchMock.mockResolvedValueOnce(problem(404, "not-found"));
+    const state = await createBookingAction(idleState(), fd);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`http://api.test${ROUTES.quote.path}`);
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1]!.body)) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["interval", "locationId", "target"]);
+    expect(state.problem).toBe("not-found");
+  });
+});

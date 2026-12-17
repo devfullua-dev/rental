@@ -12,7 +12,7 @@ import type { z } from "zod";
 import { type ActionState, invalidState, problemState, successState } from "../lib/action-state.ts";
 import { api } from "../lib/api.ts";
 import { cachedCatalog } from "../lib/catalog-data.ts";
-import { fieldErrorMap, formToObject, formValues, withoutWaitlistKey } from "../lib/form-data.ts";
+import { fieldErrorMap, formToObject, formValues, withoutFormOnlyFields, withoutWaitlistKey } from "../lib/form-data.ts";
 import { availabilityTag, bookingTags, catalogTag } from "../lib/tags.ts";
 
 /** Форма броні несе два ключі: idempotencyKey (бронь) і waitlistKey (запис у чергу). */
@@ -42,13 +42,26 @@ export async function quoteAction(_prev: ActionState<Quote>, fd: FormData): Prom
   return r.ok ? successState(r.data, values) : problemState(r.problem, values);
 }
 
-export async function createBookingAction(_prev: ActionState<Booking>, fd: FormData): Promise<ActionState<Booking>> {
-  const { values, parsed } = parse(CreateBookingRequest, fd);
+/** Результат форми броні: підсумок до бронювання (нічого не зарезервовано) або створена бронь. */
+export type BookingFormResult = { kind: "preview"; quote: Quote } | { kind: "booking"; booking: Booking };
+
+/**
+ * Кнопка «Розрахувати підсумок» (intent=preview) показує розбивку ціни й застави до бронювання, без резервування.
+ * Регресія: підсумок з'являвся лише після створення броні, коли одиниці вже утримувались.
+ */
+export async function createBookingAction(_prev: ActionState<BookingFormResult>, fd: FormData): Promise<ActionState<BookingFormResult>> {
+  const preview = fd.get("intent") === "preview";
+  const { values, parsed } = parse(CreateBookingRequest, fd, withoutFormOnlyFields);
   if (!parsed.success) return invalidState(fieldErrorMap(parsed.error), values);
+  if (preview) {
+    const { locationId, target, interval } = parsed.data;
+    const q = await api(ROUTES.quote, { body: { locationId, target, interval } });
+    return q.ok ? successState({ kind: "preview", quote: q.data }, values) : problemState(q.problem, values);
+  }
   const r = await api(ROUTES.createBooking, { body: parsed.data });
   if (!r.ok) return problemState(r.problem, values);
   invalidate(bookingTags(r.data.booking));
-  return successState(r.data.booking, values);
+  return successState({ kind: "booking", booking: r.data.booking }, values);
 }
 
 export async function joinWaitlistAction(_prev: ActionState<WaitlistEntry>, fd: FormData): Promise<ActionState<WaitlistEntry>> {
