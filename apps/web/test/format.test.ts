@@ -26,4 +26,20 @@ describe("FormData → об'єкт для схеми", () => {
     expect(formToObject(fd)).toEqual({ contact: { name: " Олена ", email: undefined }, interval: { startsAt: "2026-05-01T10:00" } });
     expect(formValues(fd)).toEqual({ "contact.name": " Олена ", "contact.email": "", "interval.startsAt": "2026-05-01T10:00" });
   });
+  it("регресія: ім'я поля не дістається прототипу об'єкта", () => {
+    const fd = new FormData();
+    for (const key of ["__proto__.polluted", "constructor.prototype.polluted", "a.__proto__.polluted", "prototype.polluted", "contact..x"]) fd.set(key, "yes");
+    fd.set("toString", "x");
+    fd.set("contact.name", "Олена");
+    const obj = formToObject(fd);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.prototype).not.toHaveProperty("polluted");
+    expect(obj).toEqual({ toString: "x", contact: { name: "Олена" } });
+  });
+  it("поле-значення, а потім вкладене поле з тим самим іменем — без падіння", () => {
+    const fd = new FormData();
+    fd.set("a", "x");
+    fd.append("a.b", "y");
+    expect(formToObject(fd)).toEqual({ a: { b: "y" } });
+  });
 });
