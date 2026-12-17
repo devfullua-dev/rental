@@ -160,3 +160,18 @@ describe("регресія: одночасні броні на кілька ві
     }
   }, 240_000);
 });
+
+describe("регресія: паралельний повтор броні з тим самим ключем на останню одиницю", () => {
+  it("усі запити повертають ту саму бронь, жоден — unit-unavailable", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { kayaks: 1, clients: 2 });
+      const req = bookingRequest("2026-06-10T07:00:00Z", "2026-06-11T07:00:00Z");
+      const results = await Promise.all(Array.from({ length: 6 }, () => createBooking(ctxAt(tt, NOW), clientId(1), req)));
+      expect(new Set(results.map((r) => r.booking.id)).size).toBe(1);
+      expect(results.filter((r) => !r.replayed)).toHaveLength(1);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
