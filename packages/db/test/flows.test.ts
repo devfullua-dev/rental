@@ -137,3 +137,26 @@ describe("повтор після початку броні", () => {
     await expect(createBooking(ctxAt(t, "2026-09-01T07:05:00Z"), clientId(31), { ...req, idempotencyKey: randomUUID() })).rejects.toMatchObject({ slug: "booking-in-past" });
   });
 });
+
+describe("регресія: одночасні броні на кілька вільних одиниць", () => {
+  it("12 запитів на 8 вільних одиниць — рівно 8 броней на різних одиницях, решта — відмова з переліком нестачі", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 20, paddles: 0 });
+      // 8 весел: більше, ніж спроб повтору в одному запиті.
+      await tt.db.insert(schema.units).values(Array.from({ length: 8 }, (_, i) => ({
+        id: randomUUID(), modelId: IDS.paddle, locationId: IDS.loc, inventoryNumber: `P-${String(i + 1).padStart(3, "0")}`,
+      })));
+      const req = () => bookingRequest("2026-06-10T07:00:00Z", "2026-06-11T07:00:00Z", { kind: "model", modelId: IDS.paddle });
+      const results = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => createBooking(ctxAt(tt, NOW), clientId(i + 1), req())));
+      const ok = results.filter((r) => r.status === "fulfilled").map((r) => (r as PromiseFulfilledResult<Awaited<ReturnType<typeof createBooking>>>).value);
+      const refused = results.filter((r) => r.status === "rejected").map((r) => (r as PromiseRejectedResult).reason);
+      expect(ok).toHaveLength(8);
+      expect(new Set(ok.map((r) => r.booking.items[0]!.unitId)).size).toBe(8);
+      expect(refused).toHaveLength(4);
+      for (const e of refused) expect(e).toMatchObject({ slug: "unit-unavailable", missing: [{ modelId: IDS.paddle, required: 1, available: 0 }] });
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
