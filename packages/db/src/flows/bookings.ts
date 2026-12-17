@@ -7,7 +7,7 @@ import {
 } from "@rental/domain";
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
-import type { Tx } from "../client.ts";
+import type { Db, Tx } from "../client.ts";
 import { bookings, unitHolds } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
 import { type CreateBookingCommand, type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
@@ -34,10 +34,14 @@ const MAX_ATTEMPTS = 5;
 export const createBooking = async (ctx: FlowContext, userId: string, req: CreateBookingCommand): Promise<FlowResult> => {
   const start = new Date(req.interval.startsAt);
   const end = new Date(req.interval.endsAt);
+  const hash = requestHash(req);
+  // Спершу повтор: той самий ключ повертає той самий результат, навіть якщо час початку вже минув
+  // (регресія: відповідь загубилась, браузер повторив запит після початку броні й отримав booking-in-past).
+  const earlier = await findReplay(ctx.db, userId, req.idempotencyKey, hash);
+  if (earlier) return earlier;
   if (start.getTime() <= ctx.now.getTime()) throw new FlowError("booking-in-past");
   const target = await resolveTarget(ctx.db, req.locationId, req.target);
   const price = quote({ parts: target.priced, discountPercent: target.discountPercent, start, end, zone: target.location.timeZone });
-  const hash = requestHash(req);
   const modelIds = target.parts.map((p) => p.modelId);
   const maintenance = new Map(target.parts.map((p) => [p.modelId, p.maintenanceMinutes]));
 
@@ -91,7 +95,7 @@ export const createBooking = async (ctx: FlowContext, userId: string, req: Creat
   );
 };
 
-const findReplay = async (tx: Tx, userId: string, key: string, hash: string): Promise<FlowResult | null> => {
+const findReplay = async (tx: Db | Tx, userId: string, key: string, hash: string): Promise<FlowResult | null> => {
   const [existing] = await tx.select().from(bookings).where(and(eq(bookings.userId, userId), eq(bookings.idempotencyKey, key)));
   if (!existing) return null;
   if (existing.requestHash !== hash) throw new FlowError("idempotency-conflict");

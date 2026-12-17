@@ -1,4 +1,5 @@
 // Потоки клієнта на справжньому PostgreSQL.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   FlowError, pendingOutbox, autoCancelUnconfirmed, cancelBooking, confirmBooking, createBooking, deliverNotification, getCancellationQuote, markNoShow, schema,
@@ -108,5 +109,16 @@ describe("outbox уведомлень", () => {
     expect(await deliverNotification(t.db, pending[0]!, later)).toBe(true);
     expect(await deliverNotification(t.db, pending[0]!, later)).toBe(false);
     expect((await pendingOutbox(t.db, later, 1000)).filter((p) => p.bookingId === r.booking.id)).toEqual([]);
+  });
+});
+
+describe("повтор після початку броні", () => {
+  it("той самий ключ після часу початку повертає ту саму бронь, а не booking-in-past", async () => {
+    const req = bookingRequest("2026-09-01T07:00:00Z", "2026-09-02T07:00:00Z");
+    const first = await createBooking(ctxAt(t, NOW), clientId(31), req);
+    const retry = await createBooking(ctxAt(t, "2026-09-01T07:05:00Z"), clientId(31), req);
+    expect(retry).toMatchObject({ replayed: true, booking: { id: first.booking.id } });
+    // Новий запит (інший ключ) на минулий час — як і раніше, помилка.
+    await expect(createBooking(ctxAt(t, "2026-09-01T07:05:00Z"), clientId(31), { ...req, idempotencyKey: randomUUID() })).rejects.toMatchObject({ slug: "booking-in-past" });
   });
 });

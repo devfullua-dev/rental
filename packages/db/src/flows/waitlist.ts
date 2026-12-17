@@ -32,9 +32,15 @@ export const toOfferDto = (o: OfferRow, now: Date): WaitlistOffer => ({
 export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWaitlistCommand): Promise<{ entry: WaitlistEntry; effects: Effects; replayed: boolean }> => {
   const start = new Date(req.interval.startsAt);
   const end = new Date(req.interval.endsAt);
-  if (start.getTime() <= ctx.now.getTime()) throw new FlowError("booking-in-past");
-  const target = await resolveTarget(ctx.db, req.locationId, req.target);
   const hash = requestHash(req);
+  const target = await resolveTarget(ctx.db, req.locationId, req.target);
+  // Спершу повтор (той самий ключ — той самий результат), потім перевірка часу.
+  const [earlier] = await ctx.db.select().from(waitlistEntries).where(and(eq(waitlistEntries.userId, userId), eq(waitlistEntries.idempotencyKey, req.idempotencyKey)));
+  if (earlier) {
+    if (earlier.requestHash !== hash) throw new FlowError("idempotency-conflict");
+    return { entry: toEntryDto(earlier, target.location.timeZone), effects: noEffects(), replayed: true };
+  }
+  if (start.getTime() <= ctx.now.getTime()) throw new FlowError("booking-in-past");
   return ctx.db.transaction(async (tx) => {
     const [existing] = await tx.select().from(waitlistEntries).where(and(eq(waitlistEntries.userId, userId), eq(waitlistEntries.idempotencyKey, req.idempotencyKey)));
     if (existing) {
