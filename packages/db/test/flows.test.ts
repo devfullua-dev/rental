@@ -1,7 +1,7 @@
 // Потоки клієнта на справжньому PostgreSQL.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  FlowError, autoCancelUnconfirmed, cancelBooking, confirmBooking, createBooking, deliverNotification, getCancellationQuote, markNoShow, schema,
+  FlowError, pendingOutbox, autoCancelUnconfirmed, cancelBooking, confirmBooking, createBooking, deliverNotification, getCancellationQuote, markNoShow, schema,
 } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
@@ -96,5 +96,17 @@ describe("уведомлення", () => {
     const data = { dedupeKey: "x:1", userId: clientId(1), kind: "booking-created" as const, bookingId: null, offerId: null, money: null, requestId: "r" };
     expect(await deliverNotification(t.db, data, new Date(NOW))).toBe(true);
     expect(await deliverNotification(t.db, data, new Date(NOW))).toBe(false);
+  });
+});
+
+describe("outbox уведомлень", () => {
+  it("потік записує уведомлення в outbox у своїй транзакції; доставка позначає його рівно раз", async () => {
+    const r = await createBooking(ctxAt(t, NOW), clientId(30), bookingRequest("2026-08-03T07:00:00Z", "2026-08-04T07:00:00Z"));
+    const later = new Date("2026-06-01T09:00:00Z");
+    const pending = (await pendingOutbox(t.db, later, 1000)).filter((p) => p.bookingId === r.booking.id);
+    expect(pending).toEqual([{ ...r.effects.notifications[0], requestId: "test" }]);
+    expect(await deliverNotification(t.db, pending[0]!, later)).toBe(true);
+    expect(await deliverNotification(t.db, pending[0]!, later)).toBe(false);
+    expect((await pendingOutbox(t.db, later, 1000)).filter((p) => p.bookingId === r.booking.id)).toEqual([]);
   });
 });

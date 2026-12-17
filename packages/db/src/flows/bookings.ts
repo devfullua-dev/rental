@@ -11,6 +11,7 @@ import type { Tx } from "../client.ts";
 import { bookings, unitHolds } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
 import { type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
+import { recordOutbox } from "./notifications.ts";
 import { loadOccupancy, loadUnits } from "./occupancy.ts";
 import { resolveTarget } from "./targets.ts";
 
@@ -84,6 +85,7 @@ export const createBooking = async (ctx: FlowContext, userId: string, req: Creat
       effects.notifications.push({ dedupeKey: `booking-created:${id}`, userId, kind: "booking-created", bookingId: id, offerId: null, money: null });
       effects.jobs.push({ name: "booking.expire-unconfirmed", key: id, data: { bookingId: id }, runAt: confirmDeadline(ctx.now) });
       effects.invalidate.push(...availabilityTags(req.locationId, modelIds));
+      await recordOutbox(tx, ctx, effects);
       return { booking: await loadBooking(tx, id), effects, replayed: false };
     }),
   );
@@ -124,6 +126,7 @@ export const confirmBooking = async (ctx: FlowContext, userId: string, bookingId
     const effects = noEffects();
     effects.notifications.push({ dedupeKey: `booking-confirmed:${bookingId}`, userId, kind: "booking-confirmed", bookingId, offerId: null, money: null });
     effects.jobs.push({ name: "booking.mark-no-show", key: bookingId, data: { bookingId }, runAt: noShowAt(row.startsAt) });
+    await recordOutbox(tx, ctx, effects);
     return { booking: await loadBooking(tx, bookingId), effects, replayed: false };
   });
 
@@ -153,6 +156,7 @@ export const cancelBooking = async (ctx: FlowContext, userId: string, bookingId:
       dedupeKey: `booking-cancelled:${bookingId}`, userId, kind: "booking-cancelled", bookingId, offerId: null,
       money: { amountMinor: terms.retainedMinor, currency: row.quote.currency },
     });
+    await recordOutbox(tx, ctx, effects);
     return { booking: await loadBooking(tx, bookingId), effects, replayed: false };
   });
 
@@ -165,6 +169,7 @@ export const autoCancelUnconfirmed = async (ctx: FlowContext, bookingId: string)
     await tx.update(bookings).set({ status: "cancelled", cancelReason: "unconfirmed", version: row.version + 1 }).where(eq(bookings.id, bookingId));
     await releaseHolds(tx, bookingId, row.locationId, effects);
     effects.notifications.push({ dedupeKey: `booking-auto-cancelled:${bookingId}`, userId: row.userId, kind: "booking-auto-cancelled", bookingId, offerId: null, money: null });
+    await recordOutbox(tx, ctx, effects);
     return effects;
   });
 
@@ -177,5 +182,6 @@ export const markNoShow = async (ctx: FlowContext, bookingId: string): Promise<E
     await tx.update(bookings).set({ status: "no-show", atRisk: false, version: row.version + 1 }).where(eq(bookings.id, bookingId));
     await releaseHolds(tx, bookingId, row.locationId, effects);
     effects.notifications.push({ dedupeKey: `booking-no-show:${bookingId}`, userId: row.userId, kind: "booking-no-show", bookingId, offerId: null, money: null });
+    await recordOutbox(tx, ctx, effects);
     return effects;
   });

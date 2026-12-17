@@ -6,6 +6,7 @@ import type { Tx } from "../client.ts";
 import { bookings, penalties, unitHolds, units } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
 import { type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
+import { recordOutbox } from "./notifications.ts";
 import { holdOwner } from "./occupancy.ts";
 import { rehomeHolds } from "./rehome.ts";
 
@@ -31,6 +32,7 @@ export const issueBooking = async (ctx: FlowContext, staff: Staff, bookingId: st
       dedupeKey: `booking-issued:${bookingId}`, userId: row.userId, kind: "booking-issued", bookingId, offerId: null,
       money: { amountMinor: row.quote.depositMinor, currency: row.quote.currency },
     });
+    await recordOutbox(tx, ctx, effects);
     return { booking: await loadBooking(tx, bookingId), effects };
   });
 
@@ -85,6 +87,7 @@ export const receiveBooking = async (ctx: FlowContext, staff: Staff, bookingId: 
         dedupeKey: `booking-returned:${bookingId}`, userId: row.userId, kind: "booking-returned", bookingId, offerId: null,
         money: { amountMinor: settlement.refundMinor, currency: settlement.currency },
       });
+      await recordOutbox(tx, ctx, effects);
       return { booking: await loadBooking(tx, bookingId), settlement, effects };
     }),
   );
@@ -125,6 +128,7 @@ export const sendToRepair = async (ctx: FlowContext, staff: Staff, unitId: strin
       const effects = noEffects();
       const result = await rehomeHolds(tx, movable, [unitId], effects);
       effects.invalidate.push(...availabilityTags(unit.locationId, [unit.modelId]));
+      await recordOutbox(tx, ctx, effects);
       return { unitId, inRepairSince: ctx.now.toISOString(), reassigned: result.reassigned, atRisk: result.atRisk, effects };
     }),
   );

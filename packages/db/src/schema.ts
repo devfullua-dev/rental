@@ -186,6 +186,21 @@ export const waitlistOffers = pgTable("waitlist_offers", {
   requestId: text("request_id").notNull(),
 }, (t) => [index("waitlist_offers_status_expires_idx").on(t.status, t.expiresAt)]);
 
+/**
+ * Outbox уведомлень: записується в тій самій транзакції, що й зміна стану.
+ * Якщо Redis недоступний чи очищений (FLUSHALL), воркер доставляє незавершені записи звідси.
+ */
+export const notificationOutbox = pgTable("notification_outbox", {
+  dedupeKey: text("dedupe_key").primaryKey(),
+  payload: jsonb("payload").$type<{
+    userId: string; kind: (typeof notificationKindEnum.enumValues)[number]; bookingId: string | null; offerId: string | null;
+    money: { amountMinor: number; currency: "UAH" | "PLN" } | null;
+  }>().notNull(),
+  requestId: text("request_id").notNull(),
+  createdAt: ts("created_at").notNull(),
+  deliveredAt: ts("delivered_at"),
+}, (t) => [index("notification_outbox_pending_idx").on(t.deliveredAt, t.createdAt)]);
+
 /** Журнал уведомлень. dedupe_key унікальний — кожне уведомлення рівно один раз. */
 export const notifications = pgTable("notifications", {
   id: uuid("id").primaryKey().defaultRandom(),
