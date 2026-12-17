@@ -72,4 +72,20 @@ describe("лист очікування", () => {
     const holds = await t.db.select().from(schema.unitHolds).where(and(eq(schema.unitHolds.unitId, IDS.k1), eq(schema.unitHolds.active, true)));
     expect(holds.map((h) => [h.kind, h.bookingId])).toEqual([["booking", r.booking.id]]);
   });
+
+  it("регресія: прийняття після початку інтервалу — booking-in-past; ключ іншої броні — idempotency-conflict", async () => {
+    const slug = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => (e as FlowError).slug);
+    await joinWaitlist(ctxAt(t, "2026-06-20T06:00:00Z"), clientId(6), bookingRequest("2026-06-20T07:00:00Z", "2026-06-20T09:00:00Z"));
+    await offerReleased(ctxAt(t, "2026-06-20T06:50:00Z"), IDS.loc, IDS.kayak);
+    const [late] = await pendingOffers();
+    expect(await slug(acceptOffer(ctxAt(t, "2026-06-20T07:05:00Z"), clientId(6), { offerId: late!.id, idempotencyKey: randomUUID() }))).toBe("booking-in-past");
+    await expireOffer(ctxAt(t, "2026-06-20T07:21:00Z"), late!.id);
+
+    const own = await createBooking(ctxAt(t, "2026-06-21T06:00:00Z"), clientId(7), bookingRequest("2026-08-01T07:00:00Z", "2026-08-01T09:00:00Z"));
+    const ownKey = (await t.db.select().from(schema.bookings).where(eq(schema.bookings.id, own.booking.id)))[0]!.idempotencyKey;
+    await joinWaitlist(ctxAt(t, "2026-06-21T06:00:00Z"), clientId(7), bookingRequest("2026-07-10T07:00:00Z", "2026-07-10T09:00:00Z"));
+    await offerReleased(ctxAt(t, "2026-06-21T06:01:00Z"), IDS.loc, IDS.kayak);
+    const [offer] = await pendingOffers();
+    expect(await slug(acceptOffer(ctxAt(t, "2026-06-21T06:05:00Z"), clientId(7), { offerId: offer!.id, idempotencyKey: ownKey }))).toBe("idempotency-conflict");
+  });
 });

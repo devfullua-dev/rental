@@ -138,10 +138,15 @@ export const acceptOffer = async (ctx: FlowContext, userId: string, req: OfferDe
     }
     // Інваріант на момент фіксації: пропозиція ще чинна.
     if (offer.status !== "pending" || isOfferExpired(offer.expiresAt, ctx.now)) throw new FlowError("offer-expired");
+    // Пропозиція ще чинна, а інтервал уже почався: бронь у минулому не створюємо.
+    if (entry.startsAt.getTime() <= ctx.now.getTime()) throw new FlowError("booking-in-past");
     const target = await resolveTarget(tx, entry.locationId, targetOf(entry));
     const price = quote({ parts: target.priced, discountPercent: target.discountPercent, start: entry.startsAt, end: entry.endsAt, zone: target.location.timeZone });
     const id = ctx.newId();
     // Прийняття пропозиції — вже підтвердження клієнтом, тож бронь одразу «підтверджена».
+    // Той самий ключ уже має інша бронь клієнта: явний конфлікт, а не 500 від унікального індексу.
+    const [sameKey] = await tx.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.userId, userId), eq(bookings.idempotencyKey, req.idempotencyKey)));
+    if (sameKey) throw new FlowError("idempotency-conflict");
     await tx.insert(bookings).values({
       id, userId, locationId: entry.locationId, targetKind: entry.targetKind, modelId: entry.modelId, kitId: entry.kitId,
       targetName: entry.targetName, status: "confirmed", startsAt: entry.startsAt, endsAt: entry.endsAt, quote: price,
