@@ -18,10 +18,12 @@ const cancelNotice = async (b: Booking): Promise<string | null> => {
 const BookingCard = async ({ b }: { b: Booking }) => {
   const notice = await cancelNotice(b);
   const c = b.quote.currency;
+  // Доступне ім'я картки — назва, статус та інтервал: так бронь знаходиться за роллю (і в e2e, і читачем екрана).
+  const id = `booking-${b.id}`;
   return (
-    <li className="card">
-      <h2>{b.targetName}</h2>
-      <p>{`${t(`status.${b.status}`)} · ${t("bookings.interval", { start: formatLocal(b.local.startsAt), end: formatLocal(b.local.endsAt) })}`}</p>
+    <li className="card" aria-labelledby={`${id}-title ${id}-when`}>
+      <h2 id={`${id}-title`}>{b.targetName}</h2>
+      <p id={`${id}-when`}>{`${t(`status.${b.status}`)} · ${t("bookings.interval", { start: formatLocal(b.local.startsAt), end: formatLocal(b.local.endsAt) })}`}</p>
       {b.atRisk ? <p role="alert">{t("bookings.atRisk")}</p> : null}
       <p>{t("bookings.price", { price: formatMoney(b.quote.totalMinor, c) })}</p>
       <p>{t("bookings.deposit", { price: formatMoney(b.quote.depositMinor, c) })}</p>
@@ -52,9 +54,9 @@ const MyBookings = async () => {
           <h2>{t("bookings.waitlistTitle")}</h2>
           <ul className="cards">
             {waitlist.map(({ entry, offer }) => (
-              <li key={entry.id} className="card">
-                <h3>{entry.targetName}</h3>
-                <p>{t("bookings.interval", { start: formatLocal(entry.local.startsAt), end: formatLocal(entry.local.endsAt) })}</p>
+              <li key={entry.id} className="card" aria-labelledby={`waitlist-${entry.id}-title waitlist-${entry.id}-when`}>
+                <h3 id={`waitlist-${entry.id}-title`}>{entry.targetName}</h3>
+                <p id={`waitlist-${entry.id}-when`}>{t("bookings.interval", { start: formatLocal(entry.local.startsAt), end: formatLocal(entry.local.endsAt) })}</p>
                 {offer ? <OfferForms offerId={offer.id} secondsLeft={offer.secondsLeft} acceptKey={randomUUID()} declineKey={randomUUID()} /> : <p>{t("bookings.waiting")}</p>}
               </li>
             ))}

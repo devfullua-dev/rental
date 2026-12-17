@@ -11,9 +11,10 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<str
 
 const Calendar = async ({ modelId, locationId }: { modelId: string; locationId: string }) => {
   const a = await cachedAvailability(modelId, locationId);
+  const headingId = `calendar-${locationId}`;
   return (
-    <section>
-      <h3>{t("model.calendar", { zone: a.location.timeZone })}</h3>
+    <section aria-labelledby={headingId}>
+      <h3 id={headingId}>{t("model.calendar", { zone: a.location.timeZone })}</h3>
       <ul className="calendar">
         {a.days.map((d) => (
           <li key={d.date} className={d.freeUnits === 0 ? "none" : undefined}>

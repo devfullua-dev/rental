@@ -66,14 +66,14 @@ const Desk = async ({ searchParams }: { searchParams: SearchParams }) => {
         <h2>{t("desk.issues")}</h2>
         {issues.length === 0 ? <p>{t("desk.noIssues")}</p> : null}
         <ul>
-          {issues.map((b) => <li key={b.id}>{label(b)}<IssueForm bookingId={b.id} label={b.targetName} /></li>)}
+          {issues.map((b) => <li key={b.id}>{label(b)}<IssueForm bookingId={b.id} label={label(b)} /></li>)}
         </ul>
       </section>
       <section>
         <h2>{t("desk.returns")}</h2>
         {returns.length === 0 ? <p>{t("desk.noReturns")}</p> : null}
         <ul>
-          {returns.map((b) => <li key={b.id}>{label(b)}<ReceiveForm bookingId={b.id} label={b.targetName} /></li>)}
+          {returns.map((b) => <li key={b.id}>{label(b)}<ReceiveForm bookingId={b.id} label={label(b)} /></li>)}
         </ul>
       </section>
       <section>
