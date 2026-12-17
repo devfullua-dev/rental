@@ -136,7 +136,7 @@ export const sendToRepair = async (ctx: FlowContext, staff: Staff, unitId: strin
       const result = await rehomeHolds(tx, movable, [unitId], effects);
       effects.invalidate.push(...availabilityTags(unit.locationId, [unit.modelId]));
       await recordOutbox(tx, ctx, effects);
-      return { unitId, inRepairSince: ctx.now.toISOString(), reassigned: result.reassigned, atRisk: result.atRisk, effects };
+      return { unitId, modelId: unit.modelId, locationId: unit.locationId, inRepairSince: ctx.now.toISOString(), reassigned: result.reassigned, atRisk: result.atRisk, effects };
     }),
   );
 

@@ -31,6 +31,12 @@ const violations: [string, string, string][] = [
   ["ioredis в іншому файлі db", "packages/db/src/x.ts", "import { Redis } from \"ioredis\"; export const y = Redis;"],
   ["Queue у воркері", "apps/worker/src/x.ts", "import { Queue } from \"bullmq\"; export const y = Queue;"],
   ["bullmq поза модулем задач api", "apps/api/src/x.ts", "import { Queue } from \"bullmq\"; export const y = Queue;"],
+  ["текст у JSX", "apps/web/src/components/x.tsx", "export const X = () => <p>Привіт</p>;"],
+  ["рядок у виразі JSX", "apps/web/src/components/x.tsx", "export const X = () => <p>{\"Привіт\"}</p>;"],
+  ["aria-label рядком", "apps/web/src/components/x.tsx", "export const X = () => <nav aria-label=\"Меню\" />;"],
+  ["текст у JSX сторінки Next", "apps/web/src/app/page.tsx", "export default function P() { return <h1>Каталог</h1>; }"],
+  ["сирий input поза field.tsx", "apps/web/src/components/x.tsx", "export const X = () => <input name=\"a\" />;"],
+  ["fetch у useEffect", "apps/web/src/components/x.tsx", "declare const useEffect: (f: () => void) => void; export const X = () => { useEffect(() => { void fetch(\"/x\"); }); return null; };"],
   ["гроші як number", "packages/contracts/src/x.ts", "export interface P { price: number }"],
 ];
 
@@ -43,6 +49,8 @@ const allowed: [string, string, string][] = [
   ["ioredis у модулі Redis", "packages/db/src/redis.ts", "import { Redis } from \"ioredis\"; export const y = Redis;"],
   ["Worker у воркері", "apps/worker/src/x.ts", "import { Worker } from \"bullmq\"; export const y = Worker;"],
   ["Queue у модулі задач api", "apps/api/src/jobs/job-queue.service.ts", "import { Queue } from \"bullmq\"; export const y = Queue;"],
+  ["input у field.tsx", "apps/web/src/components/field.tsx", "export const X = ({ id }: { id: string }) => <><label htmlFor={id} /><input id={id} /></>;"],
+  ["сторінка з t()", "apps/web/src/app/page.tsx", "declare const t: (k: string) => string; export default function P() { return <h1>{t(\"catalog.title\")}</h1>; }"],
   ["api → domain", "apps/api/src/x.ts", 'import { x } from "@rental/domain"; export const y = x;'],
 ];
 

@@ -30,7 +30,7 @@ export type RepairRequest = z.infer<typeof RepairRequest>;
 export const Reassignment = z.object({ bookingId: Id, fromUnitId: Id, toUnitId: Id }).strict();
 
 export const RepairResponse = z
-  .object({ unitId: Id, inRepairSince: Instant, reassigned: z.array(Reassignment), atRisk: z.array(Id) })
+  .object({ unitId: Id, modelId: Id, locationId: Id, inRepairSince: Instant, reassigned: z.array(Reassignment), atRisk: z.array(Id) })
   .strict();
 export type RepairResponse = z.infer<typeof RepairResponse>;
 

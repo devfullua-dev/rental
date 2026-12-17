@@ -45,6 +45,32 @@ const NEXT_DEFAULT_EXPORT_FILES = [
   "**/*.config.{ts,mjs}",
 ];
 
+const DEFAULT_EXPORT = [{ selector: "ExportDefaultDeclaration", message: "Експорт за замовчуванням лише там, де його вимагає Next.js." }];
+const CLOCK_ONLY = [
+  { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: "new Date() дозволено лише в модулі годинника." },
+  { selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']", message: "Date.now() дозволено лише в модулі годинника." },
+];
+const MONEY = [
+  { selector: "TSPropertySignature[typeAnnotation.typeAnnotation.type='TSNumberKeyword'][key.name=/(?:price|amount|deposit|fee|penalty|total|cost)$/i]", message: "Гроші — лише цілі мінорні одиниці через схему Money з contracts." },
+];
+const RAW_SQL = [
+  { selector: "TaggedTemplateExpression[tag.name='sql']", message: "Сирий SQL дозволено лише в packages/db/src/sql/ з коментарем." },
+  { selector: "CallExpression[callee.object.name='sql'][callee.property.name='raw']", message: "Сирий SQL дозволено лише в packages/db/src/sql/ з коментарем." },
+];
+/** Усі рядки інтерфейсу — в apps/web/messages/uk.json; даних через useEffect не завантажуємо. */
+const WEB_JSX = [
+  { selector: "JSXText[value=/\\p{L}/u]", message: "Рядки інтерфейсу — лише через t() з messages/uk.json." },
+  { selector: "JSXExpressionContainer > Literal[value=/\\p{L}/u]", message: "Рядки інтерфейсу — лише через t() з messages/uk.json." },
+  { selector: "JSXAttribute[name.name=/^(aria-label|title|placeholder|alt)$/] > Literal", message: "Рядки інтерфейсу — лише через t() з messages/uk.json." },
+  { selector: "CallExpression[callee.name='useEffect'] CallExpression[callee.name='fetch']", message: "Дані для сторінок читаються в Server Components, не через useEffect." },
+];
+/** Кожне поле форми має пов'язаний label: сирі поля дозволені лише в компоненті field.tsx. */
+const WEB_FIELD_COMPONENT = "apps/web/src/components/field.tsx";
+const RAW_FORM_FIELDS = [
+  { selector: "JSXOpeningElement[name.name=/^(input|select|textarea)$/]", message: "Поля форми — лише через компоненти field.tsx (з пов'язаним label)." },
+];
+const syntax = (...sets) => ["error", ...sets.flat()];
+
 export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "**/.next/**", "**/coverage/**", "**/migrations/**"] },
   js.configs.recommended,
@@ -54,13 +80,6 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": restrictImports(),
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" }],
-      "no-restricted-syntax": [
-        "error",
-        { selector: "ExportDefaultDeclaration", message: "Експорт за замовчуванням лише там, де його вимагає Next.js." },
-        { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: "new Date() дозволено лише в модулі годинника." },
-        { selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']", message: "Date.now() дозволено лише в модулі годинника." },
-        { selector: "TSPropertySignature[typeAnnotation.typeAnnotation.type='TSNumberKeyword'][key.name=/(?:price|amount|deposit|fee|penalty|total|cost)$/i]", message: "Гроші — лише цілі мінорні одиниці через схему Money з contracts." },
-      ],
       "no-restricted-properties": [
         "error",
         { object: "process", property: "env", message: "process.env дозволено лише в модулі конфігурації." },
@@ -134,28 +153,14 @@ export default tseslint.config(
       ),
     },
   },
-  // Сирий SQL — лише в packages/db/src/sql/
-  {
-    files: ["**/*.{ts,tsx,mts}"],
-    ignores: ["packages/db/src/sql/**"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        { selector: "ExportDefaultDeclaration", message: "Експорт за замовчуванням лише там, де його вимагає Next.js." },
-        { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: "new Date() дозволено лише в модулі годинника." },
-        { selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']", message: "Date.now() дозволено лише в модулі годинника." },
-        { selector: "TSPropertySignature[typeAnnotation.typeAnnotation.type='TSNumberKeyword'][key.name=/(?:price|amount|deposit|fee|penalty|total|cost)$/i]", message: "Гроші — лише цілі мінорні одиниці через схему Money з contracts." },
-        { selector: "TaggedTemplateExpression[tag.name='sql']", message: "Сирий SQL дозволено лише в packages/db/src/sql/ з коментарем." },
-        { selector: "CallExpression[callee.object.name='sql'][callee.property.name='raw']", message: "Сирий SQL дозволено лише в packages/db/src/sql/ з коментарем." },
-      ],
-    },
-  },
-  // Винятки
-  { files: NEXT_DEFAULT_EXPORT_FILES, rules: { "no-restricted-syntax": "off" } },
+  // Синтаксичні правила: збираються з наборів, бо в flat config пізніший блок замінює правило повністю.
+  { files: ["**/*.{ts,tsx,mts,mjs}"], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, CLOCK_ONLY, MONEY, RAW_SQL) } },
+  { files: ["packages/db/src/sql/**"], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, CLOCK_ONLY, MONEY) } },
+  { files: ["apps/web/**/*.tsx"], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, CLOCK_ONLY, MONEY, RAW_SQL, WEB_JSX, RAW_FORM_FIELDS) } },
+  { files: [WEB_FIELD_COMPONENT], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, CLOCK_ONLY, MONEY, RAW_SQL, WEB_JSX) } },
+  { files: NEXT_DEFAULT_EXPORT_FILES, rules: { "no-restricted-syntax": syntax(CLOCK_ONLY, MONEY, RAW_SQL, WEB_JSX, RAW_FORM_FIELDS) } },
+  { files: ["**/*.config.{ts,mjs}"], rules: { "no-restricted-syntax": syntax(CLOCK_ONLY, MONEY) } },
   { files: ["**/src/config/**", "**/config.ts", "**/*.config.{ts,mjs}", "scripts/**"], rules: { "no-restricted-properties": "off" } },
-  {
-    // Модуль годинника — єдине місце, де читається поточний час.
-    files: ["**/src/clock/**", "**/clock.ts", "scripts/**"],
-    rules: { "no-restricted-syntax": ["error", { selector: "ExportDefaultDeclaration", message: "Експорт за замовчуванням лише там, де його вимагає Next.js." }] },
-  },
+  // Модуль годинника — єдине місце, де читається поточний час.
+  { files: ["**/src/clock/**", "**/clock.ts", "scripts/**"], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, MONEY) } },
 );

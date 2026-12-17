@@ -3661,6 +3661,12 @@
           "unitId": {
             "$ref": "#/components/schemas/Id"
           },
+          "modelId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "locationId": {
+            "$ref": "#/components/schemas/Id"
+          },
           "inRepairSince": {
             "$ref": "#/components/schemas/Instant"
           },
@@ -3679,6 +3685,8 @@
         },
         "required": [
           "unitId",
+          "modelId",
+          "locationId",
           "inRepairSince",
           "reassigned",
           "atRisk"
