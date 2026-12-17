@@ -9,22 +9,26 @@ import { randomUUID } from "node:crypto";
 import { ZodError } from "zod";
 import type { Logger } from "pino";
 import type { Clock } from "./clock/clock.ts";
+import type { JobTimers } from "./job-timers.ts";
 
 export interface HandlerDeps {
   db: Db;
   clock: Clock;
   logger: Logger;
+  /** Таймери відкладених дій воркера. Без них (одиночні виклики в тестах) відкладені дії виконує лише звірка. */
+  timers?: Pick<JobTimers, "schedule">;
 }
 
 const ctxOf = (deps: HandlerDeps, requestId: string): FlowContext => ({ db: deps.db, now: deps.clock.now(), requestId, newId: randomUUID });
 
 /**
  * Ефекти потоку у воркері: уведомлення доставляються одразу в журнал, звільнені місця одразу
- * пропонуються черзі. Нових задач воркер не ставить (це робить лише api): відкладені дії
- * (наприклад, спливання пропозиції) виконує звірка з PostgreSQL.
+ * пропонуються черзі. Задач у BullMQ воркер не ставить (це робить лише api): відкладені дії
+ * (наприклад, спливання пропозиції) — таймер у процесі, а страховка — звірка з PostgreSQL.
  */
 export const applyEffects = async (deps: HandlerDeps, effects: Effects, requestId: string): Promise<void> => {
   for (const n of effects.notifications) await deliverNotification(deps.db, { ...n, requestId }, deps.clock.now());
+  for (const job of effects.jobs) deps.timers?.schedule(job, requestId);
   const places = new Map(effects.released.map((r) => [`${r.locationId}:${r.modelId}`, r]));
   for (const r of places.values()) await offerReleasedPlace(deps, r.locationId, r.modelId, requestId);
 };

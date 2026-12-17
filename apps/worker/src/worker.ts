@@ -8,6 +8,7 @@ import type { WorkerConfig } from "./config/env.ts";
 import { type HandlerDeps, runJob } from "./handlers.ts";
 import { createHeartbeat } from "./heartbeat.ts";
 import { createLogger, withRequestId } from "./logger.ts";
+import { createJobTimers } from "./job-timers.ts";
 import { type ReconcileReport, reconcileOnce } from "./reconciler.ts";
 
 export interface WorkerDeps {
@@ -26,6 +27,12 @@ export const createWorkerApp = (deps: WorkerDeps): WorkerApp => {
   const logger = createLogger(deps.config.LOG_LEVEL, deps.logStream);
   const dbHandle = createDb({ url: deps.config.DATABASE_URL, maxConnections: deps.config.DB_POOL_SIZE });
   const handlerDeps: HandlerDeps = { db: dbHandle.db, clock: deps.clock, logger };
+  const timers = createJobTimers(
+    (job, requestId) => withRequestId(requestId, () => runJob(handlerDeps, job.name, { ...job.data, requestId })),
+    deps.clock,
+    (err, job) => logger.warn({ job: job.name, key: job.key, err: safeErrorFields(err) }, "timer job failed; reconcile will retry"),
+  );
+  handlerDeps.timers = timers;
   const connection = createBullConnection(deps.config.REDIS_URL).on("error", (err) => logger.warn({ err: err.message }, "redis unavailable"));
   const heartbeat = createHeartbeat(deps.config.HEALTH_FILE, deps.clock, logger);
   const opts = { batch: deps.config.RECONCILE_BATCH, outboxGraceSeconds: deps.config.OUTBOX_GRACE_SECONDS };
@@ -81,6 +88,7 @@ export const createWorkerApp = (deps: WorkerDeps): WorkerApp => {
       stopped = true;
       if (timer) clearTimeout(timer);
       await running;
+      await timers.stop();
       await worker.close();
       connection.disconnect();
       await dbHandle.close();
