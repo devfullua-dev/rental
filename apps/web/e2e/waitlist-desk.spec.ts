@@ -1,7 +1,7 @@
 // Лист очікування (черга → звільнення місця → пропозиція з таймером → прийняття) і ремонт одиниці на стійці.
-import { localDateIn } from "./support/clock.ts";
+import { localDateIn, serverNow } from "./support/clock.ts";
 import { expect, literal, test } from "./support/fixtures.ts";
-import { countNotifications } from "./support/notifications.ts";
+import { countNotificationsSince } from "./support/notifications.ts";
 import { CLIENTS, MODELS } from "./support/seed.ts";
 import { dateTime, t } from "./support/ui.ts";
 
@@ -9,18 +9,18 @@ test("лист очікування: місце, звільнене відмін
   // Намет чотиримісний — одна одиниця в пункті: одна бронь займає модель повністю.
   const holder = await signedIn(CLIENTS.maria);
   const waiter = await signedIn(CLIENTS.taras);
-  const day = await localDateIn(holder.request, location.timeZone, 45 + testInfo.repeatEachIndex);
+  const day = await localDateIn(holder.request, location.timeZone, 45 + 5 * location.slot + testInfo.repeatEachIndex);
   const [start, end] = [`${day}T10:00`, `${day}T18:00`];
   const when = t("bookings.interval", { start: dateTime(start), end: dateTime(end) });
   const offerKind = t("notifications.kinds.waitlist-offer");
-  const offersBefore = (await countNotifications(waiter, [offerKind]))[offerKind] ?? 0;
+  const since = await serverNow(waiter.request);
 
   const book = async (page: typeof holder) => {
     await page.goto(`/book?modelId=${MODELS.tent4.id}&locationId=${location.id}`);
-    await page.getByLabel(t("quote.start")).fill(start);
-    await page.getByLabel(t("quote.end")).fill(end);
-    await page.getByLabel(t("book.phone")).fill("+380631234567");
-    await page.getByLabel(t("book.email")).fill("client@example.com");
+    await page.getByLabel(t("quote.start"), { exact: true }).fill(start);
+    await page.getByLabel(t("quote.end"), { exact: true }).fill(end);
+    await page.getByLabel(t("book.phone"), { exact: true }).fill("+380631234567");
+    await page.getByLabel(t("book.email"), { exact: true }).fill("client@example.com");
     await page.getByRole("button", { name: t("book.submit"), exact: true }).click();
   };
 
@@ -55,13 +55,13 @@ test("лист очікування: місце, звільнене відмін
     await expect(waiter.getByRole("listitem", { name: literal(`${MODELS.tent4.name} ${t("status.confirmed")} · ${when}`) })).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   // Пропозицію надіслано рівно один раз.
-  await expect.poll(async () => (await countNotifications(waiter, [offerKind]))[offerKind], { timeout: 60_000, intervals: [2_000] }).toBe(offersBefore + 1);
+  await expect.poll(async () => (await countNotificationsSince(waiter, [offerKind], since))[offerKind], { timeout: 60_000, intervals: [2_000] }).toBe(1);
 });
 
 test("пункт: одиниця йде в ремонт і позначається в розкладі", async ({ signedIn, location }) => {
   const staff = await signedIn(location.staff);
   await staff.goto("/desk");
-  const units = staff.getByLabel(t("desk.repairUnit"));
+  const units = staff.getByLabel(t("desk.repairUnit"), { exact: true });
   const option = units.getByRole("option", { name: literal(` · ${MODELS.sleeping.name}`) }).first();
   const label = ((await option.textContent()) ?? "").trim();
   expect(label, "у пункті є справна одиниця «Спальник»").not.toBe("");

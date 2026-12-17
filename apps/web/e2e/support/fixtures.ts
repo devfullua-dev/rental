@@ -9,7 +9,7 @@ export { expect };
 /** Вхід: вибір користувача з сиду в шапці (форма працює і без JS). */
 export const signIn = async (page: Page, user: SeedUser): Promise<void> => {
   await page.goto("/");
-  await page.getByLabel(t("app.login.label")).selectOption({ label: `${user.name} (${t(`app.login.${user.role}`)})` });
+  await page.getByLabel(t("app.login.label"), { exact: true }).selectOption({ label: `${user.name} (${t(`app.login.${user.role}`)})` });
   await page.getByRole("button", { name: t("app.login.submit"), exact: true }).click();
   await expect(page.getByRole("banner")).toContainText(t("app.login.signedInAs", { name: user.name }));
 };

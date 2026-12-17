@@ -10,10 +10,10 @@ test("каталог: фільтри пункту, категорії й дат 
   const from = await localDateIn(page.request, location.timeZone, 20);
   const to = addDays(from, 2);
   await page.goto("/");
-  await page.getByLabel(t("catalog.location")).selectOption({ label: location.name });
-  await page.getByLabel(t("catalog.category")).selectOption({ label: t("categories.bikes") });
-  await page.getByLabel(t("catalog.from")).fill(from);
-  await page.getByLabel(t("catalog.to")).fill(to);
+  await page.getByLabel(t("catalog.location"), { exact: true }).selectOption({ label: location.name });
+  await page.getByLabel(t("catalog.category"), { exact: true }).selectOption({ label: t("categories.bikes") });
+  await page.getByLabel(t("catalog.from"), { exact: true }).fill(from);
+  await page.getByLabel(t("catalog.to"), { exact: true }).fill(to);
   await page.getByRole("button", { name: t("catalog.apply") }).click();
 
   await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ locationId: location.id, category: "bikes", from, to });
@@ -28,21 +28,21 @@ test("каталог: фільтри пункту, категорії й дат 
 
   // Перезавантаження: фільтри відновлюються з URL.
   await page.reload();
-  await expect(page.getByLabel(t("catalog.location"))).toHaveValue(location.id);
-  await expect(page.getByLabel(t("catalog.category"))).toHaveValue("bikes");
-  await expect(page.getByLabel(t("catalog.from"))).toHaveValue(from);
+  await expect(page.getByLabel(t("catalog.location"), { exact: true })).toHaveValue(location.id);
+  await expect(page.getByLabel(t("catalog.category"), { exact: true })).toHaveValue("bikes");
+  await expect(page.getByLabel(t("catalog.from"), { exact: true })).toHaveValue(from);
   await expect(cards).toHaveCount(bikes.length);
 
   await page.getByRole("link", { name: t("catalog.reset") }).click();
   await expect.poll(() => new URL(page.url()).search).toBe("");
-  await expect(page.getByLabel(t("catalog.category"))).toHaveValue("");
+  await expect(page.getByLabel(t("catalog.category"), { exact: true })).toHaveValue("");
   await expect(cards.first()).toContainText(t("catalog.pickDates"));
 });
 
 test("каталог: кінець раніше за початок — помилка біля поля, а не порожній результат", async ({ page }) => {
   await page.goto("/?from=2030-01-10&to=2030-01-05");
-  await expect(page.getByLabel(t("catalog.to"))).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByLabel(t("catalog.to"))).toHaveAccessibleDescription(t("fields.interval-order"));
+  await expect(page.getByLabel(t("catalog.to"), { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel(t("catalog.to"), { exact: true })).toHaveAccessibleDescription(t("fields.interval-order"));
 });
 
 test("модель: тариф, календар на 60 днів у поясі пункту й ціна за 7 діб з вихідними", async ({ page, location }) => {
@@ -57,9 +57,9 @@ test("модель: тариф, календар на 60 днів у поясі 
 
   // 7 діб поспіль містять рівно 2 вихідні: ступінь 7+, вихідні дорожчі на коефіцієнт моделі.
   const start = await localDateIn(page.request, location.timeZone, 40);
-  await page.getByLabel(t("quote.location")).selectOption(location.id);
-  await page.getByLabel(t("quote.start")).fill(`${start}T10:00`);
-  await page.getByLabel(t("quote.end")).fill(`${addDays(start, 7)}T10:00`);
+  await page.getByLabel(t("quote.location"), { exact: true }).selectOption(location.id);
+  await page.getByLabel(t("quote.start"), { exact: true }).fill(`${start}T10:00`);
+  await page.getByLabel(t("quote.end"), { exact: true }).fill(`${addDays(start, 7)}T10:00`);
   await page.getByRole("button", { name: t("quote.calculate") }).click();
 
   const quote = page.getByRole("region", { name: t("model.quoteTitle") });

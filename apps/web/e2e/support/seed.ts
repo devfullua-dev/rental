@@ -32,11 +32,16 @@ export interface SeedLocation {
   staff: SeedUser;
   /** У Варшаві ціни в злотих = гривні / 10: множник гривень сиду → мінорні одиниці пункту. */
   minorPerHryvnia: number;
+  /**
+   * Номер проєкту Playwright (кожен проєкт працює у своєму пункті). Зсуває дні й години броней,
+   * щоб у двох проєктів не було однакових інтервалів: картки в «Моїх бронях» шукаються за інтервалом.
+   */
+  slot: 0 | 1;
 }
 
 export const LOCATIONS: readonly SeedLocation[] = [
-  { id: sid(1, 1), name: "Київ", timeZone: "Europe/Kyiv", currency: "UAH", staff: { name: "Іван Петренко (Київ)", role: "staff" }, minorPerHryvnia: 100 },
-  { id: sid(1, 2), name: "Варшава", timeZone: "Europe/Warsaw", currency: "PLN", staff: { name: "Anna Wiśniewska (Warszawa)", role: "staff" }, minorPerHryvnia: 10 },
+  { id: sid(1, 1), name: "Київ", timeZone: "Europe/Kyiv", currency: "UAH", staff: { name: "Іван Петренко (Київ)", role: "staff" }, minorPerHryvnia: 100, slot: 0 },
+  { id: sid(1, 2), name: "Варшава", timeZone: "Europe/Warsaw", currency: "PLN", staff: { name: "Anna Wiśniewska (Warszawa)", role: "staff" }, minorPerHryvnia: 10, slot: 1 },
 ];
 
 /**
