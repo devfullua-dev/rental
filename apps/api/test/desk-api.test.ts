@@ -1,7 +1,7 @@
 // Сценарії пункту й листа очікування через HTTP на справжніх PostgreSQL і Redis.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Harness, client, startHarness } from "./harness.ts";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { type Harness, client, dumpServerErrorsOnFailure, startHarness } from "./harness.ts";
 
 let h: Harness;
 const OLENA = "5eed0004-0000-4000-8000-000000000001";
@@ -17,13 +17,14 @@ beforeAll(async () => {
   h = await startHarness();
 }, 240_000);
 afterAll(async () => h?.stop());
+afterEach((ctx) => dumpServerErrorsOnFailure(ctx, h));
 
 describe("комплект: бронь → видача → пізній прийом", () => {
   it("штраф за пізнє повернення, застава мінус штрафи", async () => {
     const olena = client(h);
     await olena.login(OLENA);
     // Пн 03.08 10:00 — Ср 05.08 10:00 за Києвом.
-    const interval = { startsAt: "2026-08-03T07:00:00Z", endsAt: "2026-08-05T07:00:00Z" };
+    const interval = { startsAt: "2026-08-03T10:00", endsAt: "2026-08-05T10:00" };
     const quote = await olena.post("/quotes", { locationId: KYIV, target: { kind: "kit", kitId: KAYAK_KIT }, interval });
     expect(quote.body).toMatchObject({ dayCount: 2, tier: "days2to6", discountPercent: 10 });
     const created = await olena.post("/bookings", { idempotencyKey: randomUUID(), locationId: KYIV, target: { kind: "kit", kitId: KAYAK_KIT }, interval, contact });
@@ -64,7 +65,7 @@ describe("лист очікування через HTTP", () => {
     h.clock.set("2026-06-15T10:00:00Z");
     const maria = client(h);
     await maria.login(MARIA);
-    const body = { idempotencyKey: randomUUID(), locationId: KYIV, target: { kind: "model", modelId: CANOE }, interval: { startsAt: "2026-08-20T07:00:00Z", endsAt: "2026-08-21T07:00:00Z" }, contact };
+    const body = { idempotencyKey: randomUUID(), locationId: KYIV, target: { kind: "model", modelId: CANOE }, interval: { startsAt: "2026-08-20T10:00", endsAt: "2026-08-21T10:00" }, contact };
     expect((await maria.post("/waitlist", body)).status).toBe(201);
     expect((await maria.post("/waitlist", { ...body, idempotencyKey: randomUUID() })).body).toMatchObject({ type: "/problems/already-on-waitlist" });
     const mine = await maria.get("/me/bookings");

@@ -1,6 +1,6 @@
 // Читання для пункту: видачі й повернення на сьогодні, розклад одиниць по днях.
 import type { DeskTodayResponse, ScheduleResponse } from "@rental/contracts";
-import { addLocalDaysToDate, localDateOf, startOfLocalDate } from "@rental/domain";
+import { addLocalDaysToDate, localDateOf, startOfLocalDate, toLocalDateTime } from "@rental/domain";
 import { and, asc, eq, gt, inArray, lt } from "drizzle-orm";
 import type { Db } from "../client.ts";
 import { toBookingDtos } from "../flows/booking-dto.ts";
@@ -44,6 +44,7 @@ export const loadSchedule = async (db: Db, locationId: string, from: string, day
       slots: holds.filter((h) => h.hold.unitId === unit.id).map((h) => ({
         bookingId: h.hold.bookingId!, startsAt: h.hold.startsAt.toISOString(), endsAt: h.endsAt.toISOString(),
         blockedUntil: h.hold.blockedUntil.toISOString(), status: h.status,
+        localStartsAt: toLocalDateTime(h.hold.startsAt, location.timeZone), localBlockedUntil: toLocalDateTime(h.hold.blockedUntil, location.timeZone),
       })),
     })),
   };

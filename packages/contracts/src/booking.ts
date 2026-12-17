@@ -1,6 +1,6 @@
 // Бронювання, підтвердження, відміна з розрахунком утримання.
 import { z } from "zod";
-import { BookingTarget, Currency, Id, IdempotencyKey, Instant, Interval, MinorUnits } from "./primitives.ts";
+import { BookingTarget, Currency, Id, IdempotencyKey, Instant, Interval, LocalInterval, LocalTimes, MinorUnits } from "./primitives.ts";
 import { Quote } from "./quote.ts";
 
 export const BookingStatus = z.enum(["created", "confirmed", "issued", "returned", "cancelled", "no-show"]);
@@ -20,7 +20,7 @@ export const Contact = z
 export type Contact = z.infer<typeof Contact>;
 
 export const CreateBookingRequest = z
-  .object({ idempotencyKey: IdempotencyKey, locationId: Id, target: BookingTarget, interval: Interval, contact: Contact })
+  .object({ idempotencyKey: IdempotencyKey, locationId: Id, target: BookingTarget, interval: LocalInterval, contact: Contact })
   .strict();
 export type CreateBookingRequest = z.infer<typeof CreateBookingRequest>;
 
@@ -57,6 +57,7 @@ export const Booking = z
     target: BookingTarget,
     targetName: z.string(),
     interval: Interval,
+    local: LocalTimes,
     /** Ціна, зафіксована при бронюванні. */
     quote: Quote,
     items: z.array(BookingItem).min(1),

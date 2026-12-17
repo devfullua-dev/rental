@@ -2,8 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { QUEUE_NAME } from "@rental/contracts";
 import { BULL_PREFIX, createRedis, pendingOutbox, redisReady } from "@rental/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Harness, client, startHarness } from "./harness.ts";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { type Harness, client, dumpServerErrorsOnFailure, startHarness } from "./harness.ts";
 
 let h: Harness;
 const OLENA = "5eed0004-0000-4000-8000-000000000001";
@@ -21,6 +21,7 @@ beforeAll(async () => {
   h = await startHarness();
 }, 240_000);
 afterAll(async () => h?.stop());
+afterEach((ctx) => dumpServerErrorsOnFailure(ctx, h));
 
 describe("загальне", () => {
   it("health і користувачі сиду", async () => {
@@ -58,7 +59,7 @@ describe("сесія і ролі", () => {
     expect((await c.get("/desk/today")).body).toMatchObject({ type: "/problems/forbidden" });
     const staff = client(h);
     await staff.login(KYIV_STAFF);
-    expect((await staff.post("/bookings", bookingBody("2026-07-20T07:00:00Z", "2026-07-21T07:00:00Z"))).body).toMatchObject({ type: "/problems/forbidden" });
+    expect((await staff.post("/bookings", bookingBody("2026-07-20T10:00", "2026-07-21T10:00"))).body).toMatchObject({ type: "/problems/forbidden" });
     expect((await staff.get("/desk/today")).body).toMatchObject({ date: "2026-06-15", timeZone: "Europe/Kyiv" });
     await c.post("/auth/logout");
     expect((await c.get("/auth/session")).status).toBe(401);
@@ -71,7 +72,7 @@ describe("бронювання через HTTP", () => {
     await c.login(OLENA);
     const dates = "from=2026-08-01&to=2026-08-01";
     const before = (await c.get(`/catalog?locationId=${KYIV}&${dates}`)).body!.items.find((i: { modelId: string }) => i.modelId === CANOE).freeUnits;
-    const r = await c.post("/bookings", bookingBody("2026-08-01T07:00:00Z", "2026-08-02T07:00:00Z"), "trace-1");
+    const r = await c.post("/bookings", bookingBody("2026-08-01T10:00", "2026-08-02T10:00"), "trace-1");
     expect(r.status).toBe(201);
     expect(r.body!.booking).toMatchObject({ status: "created", targetName: "Каное" });
     const after = (await c.get(`/catalog?locationId=${KYIV}&${dates}`)).body!.items.find((i: { modelId: string }) => i.modelId === CANOE).freeUnits;
@@ -93,7 +94,7 @@ describe("бронювання через HTTP", () => {
       await c.login(i % 2 ? OLENA : TARAS);
       return c;
     }));
-    const results = await Promise.all(clients.map((c) => c.post("/bookings", bookingBody("2026-08-10T07:00:00Z", "2026-08-11T07:00:00Z"))));
+    const results = await Promise.all(clients.map((c) => c.post("/bookings", bookingBody("2026-08-10T10:00", "2026-08-11T10:00"))));
     expect(results.filter((r) => r.status === 201)).toHaveLength(1);
     const refused = results.filter((r) => r.status !== 201);
     expect(refused).toHaveLength(49);
@@ -103,17 +104,27 @@ describe("бронювання через HTTP", () => {
   it("повтор запиту з тим самим ключем не створює дубля", async () => {
     const c = client(h);
     await c.login(TARAS);
-    const body = bookingBody("2026-08-15T07:00:00Z", "2026-08-16T07:00:00Z");
+    const body = bookingBody("2026-08-15T10:00", "2026-08-16T10:00");
     const [a, b] = await Promise.all([c.post("/bookings", body), c.post("/bookings", body)]);
     expect(a.body!.booking.id).toBe(b.body!.booking.id);
     expect((await c.post("/bookings", { ...body, contact: { ...body.contact, name: "Інше" } })).body).toMatchObject({ type: "/problems/idempotency-conflict" });
+  });
+
+  it("місцевий час пункту: відповідь у ньому ж; неіснуючий час переходу на літній — помилка біля поля", async () => {
+    const c = client(h);
+    await c.login(OLENA);
+    const ok = await c.post("/bookings", bookingBody("2026-09-05T10:00", "2026-09-06T10:00"));
+    expect(ok.body!.booking.local).toEqual({ startsAt: "2026-09-05T10:00", endsAt: "2026-09-06T10:00", timeZone: "Europe/Kyiv" });
+    expect(ok.body!.booking.interval.startsAt).toBe("2026-09-05T07:00:00.000Z");
+    const gap = await c.post("/bookings", bookingBody("2027-03-28T03:30", "2027-03-29T10:00"));
+    expect(gap.body).toMatchObject({ type: "/problems/validation-failed", fieldErrors: [{ path: "interval.startsAt", code: "invalid" }] });
   });
 
   it("бронювання працює при зупиненому Redis", async () => {
     const c = client(h);
     await c.login(OLENA);
     await h.redis.stop();
-    const r = await c.post("/bookings", bookingBody("2026-08-25T07:00:00Z", "2026-08-26T07:00:00Z"));
+    const r = await c.post("/bookings", bookingBody("2026-08-25T10:00", "2026-08-26T10:00"));
     expect(r.status).toBe(201);
     expect((await c.get("/health")).body).toEqual({ status: "ok", redis: "down" });
     expect((await c.get(`/catalog?locationId=${KYIV}`)).status).toBe(200);

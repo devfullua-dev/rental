@@ -1,15 +1,19 @@
 // Перетворення рядків бази на контракт Booking.
-import type { Booking, BookingTarget } from "@rental/contracts";
-import { settleDeposit } from "@rental/domain";
+import type { Booking, BookingTarget, TimeZone } from "@rental/contracts";
+import { settleDeposit, toLocalDateTime } from "@rental/domain";
 import { asc, eq, inArray } from "drizzle-orm";
 import type { Db, Tx } from "../client.ts";
-import { bookings, penalties, unitHolds, units } from "../schema.ts";
+import { bookings, locations, penalties, unitHolds, units } from "../schema.ts";
 import { FlowError } from "./context.ts";
 
 type BookingRow = typeof bookings.$inferSelect;
 
 const targetOf = (b: BookingRow): BookingTarget =>
   b.targetKind === "model" ? { kind: "model", modelId: b.modelId! } : { kind: "kit", kitId: b.kitId! };
+
+export const localTimes = (start: Date, end: Date, timeZone: TimeZone) => ({
+  startsAt: toLocalDateTime(start, timeZone), endsAt: toLocalDateTime(end, timeZone), timeZone,
+});
 
 export const toBookingDtos = async (db: Db | Tx, rows: readonly BookingRow[]): Promise<Booking[]> => {
   if (rows.length === 0) return [];
@@ -20,6 +24,7 @@ export const toBookingDtos = async (db: Db | Tx, rows: readonly BookingRow[]): P
     .innerJoin(units, eq(units.id, unitHolds.unitId))
     .where(inArray(unitHolds.bookingId, ids))
     .orderBy(asc(units.inventoryNumber));
+  const zones = new Map((await db.select({ id: locations.id, timeZone: locations.timeZone }).from(locations).where(inArray(locations.id, [...new Set(rows.map((r) => r.locationId))]))).map((l) => [l.id, l.timeZone]));
   const pens = await db.select().from(penalties).where(inArray(penalties.bookingId, ids)).orderBy(asc(penalties.createdAt), asc(penalties.id));
   return rows.map((b) => {
     const own = pens.filter((p) => p.bookingId === b.id);
@@ -33,6 +38,7 @@ export const toBookingDtos = async (db: Db | Tx, rows: readonly BookingRow[]): P
       target: targetOf(b),
       targetName: b.targetName,
       interval: { startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString() },
+      local: localTimes(b.startsAt, b.endsAt, zones.get(b.locationId)!),
       quote: b.quote,
       items: items.filter((i) => i.bookingId === b.id).map(({ modelId, unitId, inventoryNumber }) => ({ modelId, unitId, inventoryNumber })),
       contact: { name: b.contactName, phone: b.contactPhone, email: b.contactEmail },

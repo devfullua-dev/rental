@@ -64,10 +64,11 @@ describe("акаунт", () => {
     expect((await listUsers(t.db))[0]!.role).toBe("client");
   });
   it("мої броні та уведомлення", async () => {
-    expect((await loadMyBookings(t.db, clientId(1))).bookings.map((b) => b.id)).toEqual([bookingId]);
-    expect((await loadMyBookings(t.db, clientId(2))).bookings).toEqual([]);
+    expect((await loadMyBookings(t.db, clientId(1), new Date(NOW))).bookings.map((b) => b.id)).toEqual([bookingId]);
+    expect((await loadMyBookings(t.db, clientId(2), new Date(NOW))).bookings).toEqual([]);
     await deliverNotification(t.db, { dedupeKey: "q:1", userId: clientId(1), kind: "booking-returned", bookingId, offerId: null, money: { amountMinor: 5, currency: "UAH" }, requestId: "r" }, new Date(NOW));
-    expect(await loadNotifications(t.db, clientId(1))).toEqual([expect.objectContaining({ kind: "booking-returned", money: { amountMinor: 5, currency: "UAH" } })]);
+    expect(await loadNotifications(t.db, clientId(1))).toEqual([expect.objectContaining({ kind: "booking-returned", money: { amountMinor: 5, currency: "UAH" }, createdAtLocal: "2026-06-01T11:00", timeZone: "Europe/Kyiv" })]);
+    expect((await loadMyBookings(t.db, clientId(1), new Date(NOW))).bookings[0]!.local).toEqual({ startsAt: "2026-06-10T10:00", endsAt: "2026-06-11T10:00", timeZone: "Europe/Kyiv" });
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { BookingTarget, Instant, Interval, MinorUnits, Money, toFieldErrors } from "../src/index.ts";
+import { BookingTarget, Instant, Interval, LocalInterval, MinorUnits, Money, toFieldErrors } from "../src/index.ts";
 
 describe("Money", () => {
   it("приймає цілі мінорні одиниці", () => {
@@ -60,5 +60,16 @@ describe("toFieldErrors", () => {
       { path: "name", code: "too-long" },
       { path: "email", code: "required" },
     ]);
+  });
+});
+
+describe("LocalInterval (місцевий час пункту)", () => {
+  it("приймає YYYY-MM-DDTHH:mm і перевіряє порядок", () => {
+    expect(LocalInterval.parse({ startsAt: "2026-05-01T10:00", endsAt: "2026-05-02T09:00" })).toEqual({ startsAt: "2026-05-01T10:00", endsAt: "2026-05-02T09:00" });
+    const r = LocalInterval.safeParse({ startsAt: "2026-05-02T10:00", endsAt: "2026-05-02T10:00" });
+    expect(toFieldErrors(r.error!)).toEqual([{ path: "endsAt", code: "interval-order" }]);
+  });
+  it.each(["2026-02-30T10:00", "2026-05-01T25:00", "2026-05-01 10:00", "2026-05-01T10:00:00Z", ""])("відхиляє %s", (v) => {
+    expect(LocalInterval.safeParse({ startsAt: v, endsAt: "2027-01-01T00:00" }).success).toBe(false);
   });
 });

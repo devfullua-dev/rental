@@ -4,6 +4,7 @@ import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redi
 import { type DbHandle, createDb, runMigrations, runSeed } from "@rental/db";
 import type { INestApplication } from "@nestjs/common";
 import { Writable } from "node:stream";
+import type { TestContext } from "vitest";
 import { createApp } from "../src/bootstrap.ts";
 import type { ApiConfig } from "../src/config/env.ts";
 
@@ -79,4 +80,11 @@ export const client = (h: Harness) => {
     post: (path: string, body?: unknown, requestId?: string) => call("POST", path, body ?? {}, requestId),
     login: async (userId: string) => call("POST", "/auth/session", { userId }),
   };
+};
+
+/** Діагностика нестабільних падінь: помилки сервера друкуються лише для тесту, що впав. */
+export const dumpServerErrorsOnFailure = (ctx: TestContext, h: Harness | undefined): void => {
+  if (h && ctx.task.result?.state === "fail") {
+    console.error("server errors:", JSON.stringify(h.logs.filter((l) => (l.level as number) >= 50).slice(-5)));
+  }
 };

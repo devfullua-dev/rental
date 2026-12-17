@@ -1,6 +1,6 @@
 // Журнал уведомлень. Текст будує web за `kind`; кожне уведомлення — рівно один раз.
 import { z } from "zod";
-import { Id, Instant, Money } from "./primitives.ts";
+import { Id, Instant, LocalDateTime, Money, TimeZone } from "./primitives.ts";
 
 export const NotificationKind = z.enum([
   "booking-created",
@@ -25,6 +25,9 @@ export const Notification = z
     offerId: Id.nullable(),
     money: Money.nullable(),
     createdAt: Instant,
+    /** Час у поясі пункту броні чи пропозиції. */
+    createdAtLocal: LocalDateTime,
+    timeZone: TimeZone,
   })
   .strict();
 export type Notification = z.infer<typeof Notification>;

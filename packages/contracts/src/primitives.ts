@@ -53,6 +53,29 @@ export const Interval = z
   });
 export type Interval = z.infer<typeof Interval>;
 
+/**
+ * Місцевий час пункту `YYYY-MM-DDTHH:mm` — так його вводить і бачить клієнт.
+ * Перевід у момент (і назад) робить лише модуль zoned-time у domain (на боці API).
+ */
+export const LocalDateTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+  }, { message: FieldErrorCode.enum.invalid });
+
+/** Інтервал у місцевому часі пункту: кінець строго після початку (формат однаковий, тож порівняння рядків коректне). */
+export const LocalInterval = z
+  .object({ startsAt: LocalDateTime, endsAt: LocalDateTime })
+  .strict()
+  .refine((v) => v.endsAt > v.startsAt, { path: ["endsAt"], message: FieldErrorCode.enum["interval-order"] });
+export type LocalInterval = z.infer<typeof LocalInterval>;
+
+/** Моменти броні в місцевому часі пункту — для показу без конвертації на клієнті. */
+export const LocalTimes = z.object({ startsAt: LocalDateTime, endsAt: LocalDateTime, timeZone: TimeZone }).strict();
+export type LocalTimes = z.infer<typeof LocalTimes>;
+
 /** Що бронюємо: модель або комплект. Конкретну одиницю призначає система. */
 export const BookingTarget = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("model"), modelId: Id }).strict(),

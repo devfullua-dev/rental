@@ -6,6 +6,7 @@ import type { Request, Response } from "express";
 import { SessionService } from "../auth/session.service.ts";
 import { CatalogCache } from "../catalog-cache.service.ts";
 import { ProblemException } from "../http/problem.ts";
+import { toInstantInterval } from "../http/local-time.ts";
 import { nestPath, output, parseInput } from "../http/route.ts";
 import { DB, REDIS } from "../tokens.ts";
 
@@ -74,6 +75,7 @@ export class PublicController {
   @HttpCode(ROUTES.quote.status)
   async quote(@Req() req: Request) {
     const { body } = parseInput(ROUTES.quote, req);
-    return output(ROUTES.quote, await loadQuote(this.db, body));
+    const interval = await toInstantInterval(this.db, body.locationId, body.interval);
+    return output(ROUTES.quote, await loadQuote(this.db, { ...body, interval }));
   }
 }

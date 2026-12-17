@@ -1,6 +1,6 @@
 // Потоки клієнта: створення, підтвердження, відміна; автоматичні: авто-відміна, «не прийшов».
 // Кожен потік — одна транзакція; повтор безпечний (умовні переходи + унікальні ключі в базі).
-import type { Booking, CancellationQuote, CreateBookingRequest } from "@rental/contracts";
+import type { Booking, CancellationQuote } from "@rental/contracts";
 import {
   allocate, blockedUntil, cancellationTerms, clientCanCancel, confirmDeadline, noShowAt, quote,
   shouldAutoCancel, shouldMarkNoShow,
@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import type { Tx } from "../client.ts";
 import { bookings, unitHolds } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
-import { type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
+import { type CreateBookingCommand, type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
 import { recordOutbox } from "./notifications.ts";
 import { loadOccupancy, loadUnits } from "./occupancy.ts";
 import { resolveTarget } from "./targets.ts";
@@ -31,7 +31,7 @@ export interface FlowResult {
 
 const MAX_ATTEMPTS = 5;
 
-export const createBooking = async (ctx: FlowContext, userId: string, req: CreateBookingRequest): Promise<FlowResult> => {
+export const createBooking = async (ctx: FlowContext, userId: string, req: CreateBookingCommand): Promise<FlowResult> => {
   const start = new Date(req.interval.startsAt);
   const end = new Date(req.interval.endsAt);
   if (start.getTime() <= ctx.now.getTime()) throw new FlowError("booking-in-past");

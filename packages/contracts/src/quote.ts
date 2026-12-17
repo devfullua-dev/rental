@@ -1,6 +1,6 @@
 // Розрахунок ціни з розбивкою по добах. Округлення — один раз, у підсумку.
 import { z } from "zod";
-import { BookingTarget, Currency, Id, Interval, LocalDate, MinorUnits } from "./primitives.ts";
+import { BookingTarget, Currency, Id, LocalDate, LocalInterval, MinorUnits } from "./primitives.ts";
 
 export const PriceTier = z.enum(["day1", "days2to6", "days7plus"]);
 export type PriceTier = z.infer<typeof PriceTier>;
@@ -26,7 +26,7 @@ export const QuoteLine = z
   .strict();
 export type QuoteLine = z.infer<typeof QuoteLine>;
 
-export const QuoteRequest = z.object({ locationId: Id, target: BookingTarget, interval: Interval }).strict();
+export const QuoteRequest = z.object({ locationId: Id, target: BookingTarget, interval: LocalInterval }).strict();
 export type QuoteRequest = z.infer<typeof QuoteRequest>;
 
 export const Quote = z

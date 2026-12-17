@@ -6,7 +6,7 @@ const valid = {
   idempotencyKey: "0b8f6a52-6c1e-4f0e-9a1d-2f3b4c5d6e7f",
   locationId: id,
   target: { kind: "kit", kitId: id },
-  interval: { startsAt: "2026-05-01T10:00:00+03:00", endsAt: "2026-05-03T10:00:00+03:00" },
+  interval: { startsAt: "2026-05-01T10:00", endsAt: "2026-05-03T10:00" },
   contact: { name: " Олена ", phone: "+380 67 123-45-67", email: "olena@example.com" },
 };
 

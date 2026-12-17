@@ -1,5 +1,5 @@
 // Спільне для потоків: контекст (час сервера, requestId), помилки з каталогу, побічні ефекти.
-import type { JobData, MissingPart, NotificationKind, ProblemSlug } from "@rental/contracts";
+import type { CreateBookingRequest, Interval, JobData, JoinWaitlistRequest, MissingPart, NotificationKind, ProblemSlug, QuoteRequest } from "@rental/contracts";
 import type { Db } from "../client.ts";
 
 export interface FlowContext {
@@ -68,3 +68,12 @@ export const withConflictRetry = async <T>(attempts: number, fn: (attempt: numbe
     }
   }
 };
+
+/**
+ * Команди потоків: як запити API, але з інтервалом у моментах (ISO з зміщенням).
+ * Перевід місцевого часу пункту в моменти робить api через domain/zoned-time.
+ */
+export type WithInstants<T extends { interval: unknown }> = Omit<T, "interval"> & { interval: Interval };
+export type CreateBookingCommand = WithInstants<CreateBookingRequest>;
+export type JoinWaitlistCommand = WithInstants<JoinWaitlistRequest>;
+export type QuoteCommand = WithInstants<QuoteRequest>;

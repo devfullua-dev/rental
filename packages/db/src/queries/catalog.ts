@@ -1,10 +1,10 @@
 // Читання каталогу, моделі, календаря доступності й розрахунок ціни.
-import type { AvailabilityResponse, CatalogQuery, CatalogResponse, KitSummary, Location, ModelDetail, Quote, QuoteRequest } from "@rental/contracts";
+import type { AvailabilityResponse, CatalogQuery, CatalogResponse, KitSummary, Location, ModelDetail, Quote } from "@rental/contracts";
 import { AVAILABILITY_DAYS } from "@rental/contracts";
 import { type Occupancy, type UnitInfo, addLocalDaysToDate, blockedUntil, countFree, dayAvailability, localCalendar, priceFrom, quote, startOfLocalDate } from "@rental/domain";
 import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "../client.ts";
-import { FlowError } from "../flows/context.ts";
+import { FlowError, type QuoteCommand } from "../flows/context.ts";
 import { loadOccupancy, loadUnits } from "../flows/occupancy.ts";
 import { loadLocation, resolveTarget } from "../flows/targets.ts";
 import { kitParts, kits, locations, models, tariffs, units } from "../schema.ts";
@@ -90,7 +90,7 @@ export const loadAvailability = async (db: Db, modelId: string, locationId: stri
   return { modelId, location, days: dayAvailability(modelId, days, unitList, occupancy) };
 };
 
-export const loadQuote = async (db: Db, req: QuoteRequest): Promise<Quote> => {
+export const loadQuote = async (db: Db, req: QuoteCommand): Promise<Quote> => {
   const target = await resolveTarget(db, req.locationId, req.target);
   return quote({
     parts: target.priced, discountPercent: target.discountPercent,

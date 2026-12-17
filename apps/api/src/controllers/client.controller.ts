@@ -8,6 +8,7 @@ import { Controller, Get, HttpCode, Inject, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { SessionService } from "../auth/session.service.ts";
 import { FlowRunner } from "../flow-runner.service.ts";
+import { toInstantInterval } from "../http/local-time.ts";
 import { nestPath, output, parseInput } from "../http/route.ts";
 import { DB } from "../tokens.ts";
 
@@ -24,7 +25,8 @@ export class ClientController {
   async create(@Req() req: Request) {
     const user = await this.sessions.requireClient(req);
     const { body } = parseInput(ROUTES.createBooking, req);
-    const { booking } = await this.flows.run(req, (ctx) => createBooking(ctx, user.id, body));
+    const interval = await toInstantInterval(this.db, body.locationId, body.interval);
+    const { booking } = await this.flows.run(req, (ctx) => createBooking(ctx, user.id, { ...body, interval }));
     return output(ROUTES.createBooking, { booking });
   }
 
@@ -56,7 +58,7 @@ export class ClientController {
   @Get(nestPath(ROUTES.myBookings))
   async mine(@Req() req: Request) {
     const user = await this.sessions.requireClient(req);
-    return output(ROUTES.myBookings, await loadMyBookings(this.db, user.id));
+    return output(ROUTES.myBookings, await loadMyBookings(this.db, user.id, this.flows.context(req).now));
   }
 
   @Post(nestPath(ROUTES.joinWaitlist))
@@ -64,7 +66,8 @@ export class ClientController {
   async join(@Req() req: Request) {
     const user = await this.sessions.requireClient(req);
     const { body } = parseInput(ROUTES.joinWaitlist, req);
-    const { entry } = await this.flows.run(req, (ctx) => joinWaitlist(ctx, user.id, body));
+    const interval = await toInstantInterval(this.db, body.locationId, body.interval);
+    const { entry } = await this.flows.run(req, (ctx) => joinWaitlist(ctx, user.id, { ...body, interval }));
     return output(ROUTES.joinWaitlist, { entry });
   }
 

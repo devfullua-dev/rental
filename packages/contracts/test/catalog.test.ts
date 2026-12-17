@@ -33,7 +33,7 @@ describe("QuoteRequest", () => {
     const r = QuoteRequest.safeParse({
       locationId: id,
       target: { kind: "model", modelId: id },
-      interval: { startsAt: "2026-05-02T12:00:00Z", endsAt: "2026-05-01T12:00:00Z" },
+      interval: { startsAt: "2026-05-02T12:00", endsAt: "2026-05-01T12:00" },
     });
     expect(toFieldErrors(r.error!)).toEqual([{ path: "interval.endsAt", code: "interval-order" }]);
   });

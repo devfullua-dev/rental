@@ -77,9 +77,9 @@ describe("воркер зупинено, Redis очищено (FLUSHALL)", () =>
     now = new Date("2026-06-15T15:30:00Z");
     const worker = await startWorker();
     try {
-      const mine = await loadMyBookings(db.db, OLENA);
+      const mine = await loadMyBookings(db.db, OLENA, now);
       expect(mine.bookings.find((x) => x.id === a.id)).toMatchObject({ status: "cancelled", cancelReason: "unconfirmed" });
-      expect((await loadMyBookings(db.db, TARAS)).bookings.find((x) => x.id === b.id)!.status).toBe("no-show");
+      expect((await loadMyBookings(db.db, TARAS, now)).bookings.find((x) => x.id === b.id)!.status).toBe("no-show");
 
       // Повторні й паралельні звірки та задачі з тими самими даними нічого не дублюють.
       await Promise.all([
@@ -112,7 +112,7 @@ describe("воркер зупинено, Redis очищено (FLUSHALL)", () =>
     await cancelBooking(ctx("trace-c"), OLENA, holder.id);
     const worker = await startWorker();
     try {
-      const [entry] = (await loadMyBookings(db.db, TARAS)).waitlist;
+      const [entry] = (await loadMyBookings(db.db, TARAS, now)).waitlist;
       expect(entry!.offer).toMatchObject({ status: "pending" });
       now = new Date("2026-06-15T16:31:00Z");
       await Promise.all([worker.reconcile(), worker.reconcile()]);

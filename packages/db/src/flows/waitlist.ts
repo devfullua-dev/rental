@@ -1,32 +1,35 @@
 // Лист очікування. Пропозиція утримує одиниці (unit_holds, kind = offer) під тим самим
 // EXCLUDE-обмеженням, що й броні: одне місце фізично не може бути запропоноване двом одночасно.
-import type { BookingTarget, JoinWaitlistRequest, OfferDecisionRequest, WaitlistEntry, WaitlistOffer } from "@rental/contracts";
+import type { BookingTarget, OfferDecisionRequest, TimeZone, WaitlistEntry, WaitlistOffer } from "@rental/contracts";
 import { allocate, blockedUntil, isOfferExpired, noShowAt, offerExpiresAt, queueOrder, quote } from "@rental/domain";
 import { and, asc, eq, gt, inArray, or } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { bookings, kitParts, unitHolds, waitlistEntries, waitlistOffers } from "../schema.ts";
-import { loadBooking } from "./booking-dto.ts";
+import { loadBooking, localTimes } from "./booking-dto.ts";
 import { requestHash, type FlowResult } from "./bookings.ts";
-import { type Effects, type FlowContext, FlowError, availabilityTags, noEffects, pgCode, withConflictRetry } from "./context.ts";
+import { type Effects, type FlowContext, type JoinWaitlistCommand, FlowError, availabilityTags, noEffects, pgCode, withConflictRetry } from "./context.ts";
 import { recordOutbox } from "./notifications.ts";
 import { loadOccupancy, loadUnits } from "./occupancy.ts";
-import { resolveTarget } from "./targets.ts";
+import { loadLocation, resolveTarget } from "./targets.ts";
 
 type EntryRow = typeof waitlistEntries.$inferSelect;
 type OfferRow = typeof waitlistOffers.$inferSelect;
 
 const targetOf = (e: EntryRow): BookingTarget => (e.targetKind === "model" ? { kind: "model", modelId: e.modelId! } : { kind: "kit", kitId: e.kitId! });
 
-export const toEntryDto = (e: EntryRow): WaitlistEntry => ({
+export const toEntryDto = (e: EntryRow, zone: TimeZone): WaitlistEntry => ({
   id: e.id, status: e.status, locationId: e.locationId, target: targetOf(e), targetName: e.targetName,
-  interval: { startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString() }, createdAt: e.createdAt.toISOString(),
+  interval: { startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString() }, local: localTimes(e.startsAt, e.endsAt, zone),
+  createdAt: e.createdAt.toISOString(),
 });
 
-export const toOfferDto = (o: OfferRow): WaitlistOffer => ({
+/** secondsLeft рахується за годинником сервера. */
+export const toOfferDto = (o: OfferRow, now: Date): WaitlistOffer => ({
   id: o.id, entryId: o.entryId, status: o.status, offeredAt: o.offeredAt.toISOString(), expiresAt: o.expiresAt.toISOString(),
+  secondsLeft: Math.max(0, Math.floor((o.expiresAt.getTime() - now.getTime()) / 1_000)),
 });
 
-export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWaitlistRequest): Promise<{ entry: WaitlistEntry; effects: Effects; replayed: boolean }> => {
+export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWaitlistCommand): Promise<{ entry: WaitlistEntry; effects: Effects; replayed: boolean }> => {
   const start = new Date(req.interval.startsAt);
   const end = new Date(req.interval.endsAt);
   if (start.getTime() <= ctx.now.getTime()) throw new FlowError("booking-in-past");
@@ -36,7 +39,7 @@ export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWa
     const [existing] = await tx.select().from(waitlistEntries).where(and(eq(waitlistEntries.userId, userId), eq(waitlistEntries.idempotencyKey, req.idempotencyKey)));
     if (existing) {
       if (existing.requestHash !== hash) throw new FlowError("idempotency-conflict");
-      return { entry: toEntryDto(existing), effects: noEffects(), replayed: true };
+      return { entry: toEntryDto(existing, target.location.timeZone), effects: noEffects(), replayed: true };
     }
     const row = {
       id: ctx.newId(), userId, locationId: req.locationId, targetKind: req.target.kind,
@@ -54,7 +57,7 @@ export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWa
     const effects = noEffects();
     // Можливо, місце вже є — воркер одразу спробує запропонувати.
     effects.released.push(...target.parts.map((p) => ({ locationId: req.locationId, modelId: p.modelId })));
-    return { entry: toEntryDto(row), effects, replayed: false };
+    return { entry: toEntryDto(row, target.location.timeZone), effects, replayed: false };
   });
 };
 
@@ -154,11 +157,12 @@ export const declineOffer = async (ctx: FlowContext, userId: string, req: OfferD
   ctx.db.transaction(async (tx) => {
     const { offer, entry } = await lockOffer(tx, req.offerId);
     if (entry.userId !== userId) throw new FlowError("forbidden");
-    if (offer.status === "declined") return { entry: toEntryDto(entry), effects: noEffects() };
+    const zone = (await loadLocation(tx, entry.locationId)).timeZone;
+    if (offer.status === "declined") return { entry: toEntryDto(entry, zone), effects: noEffects() };
     if (offer.status !== "pending" || isOfferExpired(offer.expiresAt, ctx.now)) throw new FlowError("offer-expired");
     const effects = noEffects();
     await closeOffer(tx, offer, entry, "declined", effects);
-    return { entry: { ...toEntryDto(entry), status: "cancelled" }, effects };
+    return { entry: { ...toEntryDto(entry, zone), status: "cancelled" }, effects };
   });
 
 /** Задача воркера: пропозиція не прийнята за 30 хвилин — місце переходить наступному. Повтор — no-op. */

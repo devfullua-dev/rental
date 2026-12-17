@@ -1,7 +1,7 @@
 // Робоче місце співробітника пункту.
 import { z } from "zod";
 import { Booking, BookingStatus, DepositSettlement, PenaltyKind } from "./booking.ts";
-import { Id, IdempotencyKey, Instant, LocalDate, MinorUnits, TimeZone } from "./primitives.ts";
+import { Id, IdempotencyKey, Instant, LocalDate, LocalDateTime, MinorUnits, TimeZone } from "./primitives.ts";
 
 export const DeskTodayResponse = z
   .object({ date: LocalDate, timeZone: TimeZone, issues: z.array(Booking), returns: z.array(Booking) })
@@ -42,7 +42,10 @@ export const ScheduleQuery = z
 export type ScheduleQuery = z.infer<typeof ScheduleQuery>;
 
 export const ScheduleSlot = z
-  .object({ bookingId: Id, startsAt: Instant, endsAt: Instant, blockedUntil: Instant, status: BookingStatus })
+  .object({
+    bookingId: Id, startsAt: Instant, endsAt: Instant, blockedUntil: Instant, status: BookingStatus,
+    localStartsAt: LocalDateTime, localBlockedUntil: LocalDateTime,
+  })
   .strict();
 
 export const ScheduleUnit = z
