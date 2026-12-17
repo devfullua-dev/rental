@@ -1,6 +1,6 @@
 // Помилки API — лише з каталогу contracts у форматі application/problem+json.
 import { type FieldError, type MissingPart, PROBLEM_CONTENT_TYPE, type ProblemSlug, makeProblem } from "@rental/contracts";
-import { FlowError } from "@rental/db";
+import { FlowError, safeErrorFields } from "@rental/db";
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Inject, Logger } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { requestIdOf } from "./request-context.ts";
@@ -23,23 +23,6 @@ const slugOfHttp = (status: number): ProblemSlug => {
   if (status === 403) return "forbidden";
   if (status >= 400 && status < 500) return "validation-failed";
   return "internal";
-};
-
-/**
- * Поля помилки для логу без персональних даних. Повідомлення помилки драйвера бази містить текст запиту й
- * значення параметрів (контакти клієнта), тож у лог іде лише тип, код PostgreSQL, обмеження й стек без повідомлення.
- * Регресія: повний err з помилки БД потрапляв у лог разом із параметрами запиту.
- */
-export const safeErrorFields = (error: unknown): Record<string, string> => {
-  if (!(error instanceof Error)) return { type: typeof error };
-  const pg = (error as { cause?: { code?: unknown; constraint?: unknown } }).cause ?? (error as { code?: unknown; constraint?: unknown });
-  const frames = (error.stack ?? "").split("\n").filter((l) => l.trimStart().startsWith("at ")).slice(0, 8).join("\n");
-  return {
-    type: error.name,
-    ...(typeof pg.code === "string" && { pgCode: pg.code }),
-    ...(typeof pg.constraint === "string" && { constraint: pg.constraint }),
-    stack: frames,
-  };
 };
 
 @Catch()

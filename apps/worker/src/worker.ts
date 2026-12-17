@@ -1,6 +1,6 @@
 // Процес-воркер: виконує задачі BullMQ і періодично звіряє стан з PostgreSQL.
 import { QUEUE_NAME } from "@rental/contracts";
-import { BULL_PREFIX, createBullConnection, createDb } from "@rental/db";
+import { BULL_PREFIX, createBullConnection, createDb, safeErrorFields } from "@rental/db";
 import { UnrecoverableError, Worker } from "bullmq";
 import type { DestinationStream } from "pino";
 import type { Clock } from "./clock/clock.ts";
@@ -47,7 +47,7 @@ export const createWorkerApp = (deps: WorkerDeps): WorkerApp => {
     void withRequestId(requestId, async () => {
       // Остаточна помилка видна оператору (level error), проміжна — warn із номером спроби.
       const final = !job || err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
-      logger[final ? "error" : "warn"]({ job: job?.name, jobId: job?.id, attempt: job?.attemptsMade, err: err.message }, final ? "job failed permanently" : "job failed, will retry");
+      logger[final ? "error" : "warn"]({ job: job?.name, jobId: job?.id, attempt: job?.attemptsMade, err: safeErrorFields(err) }, final ? "job failed permanently" : "job failed, will retry");
     });
   });
   worker.on("error", (err) => logger.warn({ err: err.message }, "worker error"));
@@ -65,7 +65,7 @@ export const createWorkerApp = (deps: WorkerDeps): WorkerApp => {
   const loop = async () => {
     if (stopped) return;
     // Пульс — лише після успішної звірки: якщо PostgreSQL недоступний, healthcheck з часом покаже unhealthy.
-    running = reconcile().then(heartbeat.beat, (err: unknown) => logger.error({ err: String(err) }, "reconcile failed"));
+    running = reconcile().then(heartbeat.beat, (err: unknown) => logger.error({ err: safeErrorFields(err) }, "reconcile failed"));
     await running;
     if (!stopped) timer = setTimeout(() => void loop(), deps.config.RECONCILE_INTERVAL_SECONDS * 1_000);
   };

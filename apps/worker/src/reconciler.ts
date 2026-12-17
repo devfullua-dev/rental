@@ -2,7 +2,7 @@
 // після простою воркера чи FLUSHALL кожна дія виконується рівно один раз (умовні переходи в потоках).
 import {
   autoCancelUnconfirmed, deliverNotification, dueAtRisk, restoreAtRisk, dueAutoCancel, dueNoShow, dueOfferExpiry, expireOffer, handleOverdue,
-  markNoShow, offerReleased, overdueIssued, pendingOutbox, waitedModels,
+  markNoShow, offerReleased, overdueIssued, pendingOutbox, safeErrorFields, waitedModels,
 } from "@rental/db";
 import { type HandlerDeps, applyEffects, ctxOf } from "./handlers.ts";
 import { SYSTEM_REQUEST_ID, withRequestId } from "./logger.ts";
@@ -30,7 +30,7 @@ const each = async <T>(deps: HandlerDeps, kind: string, items: readonly T[], idO
     try {
       await run(item);
     } catch (err) {
-      deps.logger.error({ kind, id: idOf(item), err: err instanceof Error ? err.message : String(err) }, "reconcile item failed");
+      deps.logger.error({ kind, id: idOf(item), err: safeErrorFields(err) }, "reconcile item failed");
     }
   }
 };
