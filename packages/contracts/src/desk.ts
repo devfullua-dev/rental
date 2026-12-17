@@ -4,7 +4,11 @@ import { Booking, BookingStatus, DepositSettlement, PenaltyKind } from "./bookin
 import { Id, IdempotencyKey, Instant, LocalDate, LocalDateTime, MinorUnits, TimeZone } from "./primitives.ts";
 
 export const DeskTodayResponse = z
-  .object({ date: LocalDate, timeZone: TimeZone, issues: z.array(Booking), returns: z.array(Booking) })
+  .object({
+    date: LocalDate, timeZone: TimeZone, issues: z.array(Booking), returns: z.array(Booking),
+    /** Кому можна виписати штраф: усі видані броні пункту та повернені сьогодні (пошкодження знаходять при прийомі). */
+    fineable: z.array(Booking),
+  })
   .strict();
 export type DeskTodayResponse = z.infer<typeof DeskTodayResponse>;
 

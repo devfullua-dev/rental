@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   buildCatalog, confirmBooking, createBooking, createSession, deleteSession, deliverNotification, findSessionUser, issueBooking, listUsers,
-  loadAvailability, loadCatalogBase, loadDeskToday, loadModelDetail, loadMyBookings, loadNotifications, loadQuote, loadSchedule,
+  loadAvailability, loadCatalogBase, receiveBooking, loadDeskToday, loadModelDetail, loadMyBookings, loadNotifications, loadQuote, loadSchedule,
 } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
@@ -79,9 +79,17 @@ describe("пункт", () => {
     expect(today).toMatchObject({ date: "2026-06-10", timeZone: "Europe/Kyiv" });
     expect(today.issues.map((b) => b.id)).toEqual([bookingId]);
     await issueBooking(ctxAt(t, "2026-06-10T07:00:00Z"), { id: IDS.staff, locationId: IDS.loc }, bookingId);
-    expect((await loadDeskToday(t.db, IDS.loc, new Date("2026-06-11T06:00:00Z"))).returns.map((b) => b.id)).toEqual([bookingId]);
+    const dayAfter = await loadDeskToday(t.db, IDS.loc, new Date("2026-06-11T06:00:00Z"));
+    expect(dayAfter.returns.map((b) => b.id)).toEqual([bookingId]);
+    expect(dayAfter.fineable.map((b) => b.id)).toEqual([bookingId]);
+    // Регресія: щойно прийняту бронь ще можна оштрафувати (сьогодні), а наступного дня — ні.
+    await receiveBooking(ctxAt(t, "2026-06-11T07:00:00Z"), { id: IDS.staff, locationId: IDS.loc }, bookingId);
+    const afterReturn = await loadDeskToday(t.db, IDS.loc, new Date("2026-06-11T08:00:00Z"));
+    expect(afterReturn.returns).toEqual([]);
+    expect(afterReturn.fineable.map((b) => b.id)).toEqual([bookingId]);
+    expect((await loadDeskToday(t.db, IDS.loc, new Date("2026-06-12T08:00:00Z"))).fineable).toEqual([]);
     const schedule = await loadSchedule(t.db, IDS.loc, "2026-06-09", 3);
     const k1 = schedule.units.find((u) => u.inventoryNumber === "K-001")!;
-    expect(k1.slots).toEqual([expect.objectContaining({ bookingId, status: "issued", blockedUntil: "2026-06-11T10:00:00.000Z" })]);
+    expect(k1.slots).toEqual([expect.objectContaining({ bookingId, status: "returned", blockedUntil: "2026-06-11T10:00:00.000Z" })]);
   });
 });

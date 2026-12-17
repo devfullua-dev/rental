@@ -2787,13 +2787,20 @@
             "items": {
               "$ref": "#/components/schemas/Booking"
             }
+          },
+          "fineable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Booking"
+            }
           }
         },
         "required": [
           "date",
           "timeZone",
           "issues",
-          "returns"
+          "returns",
+          "fineable"
         ],
         "additionalProperties": false
       },

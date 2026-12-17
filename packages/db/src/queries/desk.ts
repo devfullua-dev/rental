@@ -1,7 +1,7 @@
 // Читання для пункту: видачі й повернення на сьогодні, розклад одиниць по днях.
 import type { DeskTodayResponse, ScheduleResponse } from "@rental/contracts";
 import { addLocalDaysToDate, localDateOf, startOfLocalDate, toLocalDateTime } from "@rental/domain";
-import { and, asc, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, lt, or } from "drizzle-orm";
 import type { Db } from "../client.ts";
 import { toBookingDtos } from "../flows/booking-dto.ts";
 import { loadLocation } from "../flows/targets.ts";
@@ -15,7 +15,15 @@ export const loadDeskToday = async (db: Db, locationId: string, now: Date): Prom
   const issues = await db.select().from(bookings).where(and(eq(bookings.locationId, locationId), eq(bookings.status, "confirmed"), lt(bookings.startsAt, dayEnd))).orderBy(asc(bookings.startsAt));
   // Повернення: видані з кінцем до кінця сьогодні, включно з простроченими.
   const returns = await db.select().from(bookings).where(and(eq(bookings.locationId, locationId), eq(bookings.status, "issued"), lt(bookings.endsAt, dayEnd))).orderBy(asc(bookings.endsAt));
-  return { date, timeZone: location.timeZone, issues: await toBookingDtos(db, issues), returns: await toBookingDtos(db, returns) };
+  const dayStart = startOfLocalDate(date, location.timeZone);
+  const fineable = await db.select().from(bookings).where(and(
+    eq(bookings.locationId, locationId),
+    or(eq(bookings.status, "issued"), and(eq(bookings.status, "returned"), gte(bookings.returnedAt, dayStart))),
+  )).orderBy(asc(bookings.endsAt), asc(bookings.id));
+  return {
+    date, timeZone: location.timeZone, issues: await toBookingDtos(db, issues), returns: await toBookingDtos(db, returns),
+    fineable: await toBookingDtos(db, fineable),
+  };
 };
 
 export const loadSchedule = async (db: Db, locationId: string, from: string, days: number): Promise<ScheduleResponse> => {
