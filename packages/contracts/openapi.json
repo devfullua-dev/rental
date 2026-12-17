@@ -2853,7 +2853,9 @@
             "$ref": "#/components/schemas/FineKind"
           },
           "amountMinor": {
+            "type": "integer",
             "exclusiveMinimum": 0,
+            "maximum": 2147483647,
             "$ref": "#/components/schemas/MinorUnits"
           }
         },
@@ -2934,6 +2936,7 @@
         "enum": [
           "booking.expire-unconfirmed",
           "booking.mark-no-show",
+          "booking.handle-overdue",
           "waitlist.expire-offer",
           "waitlist.offer-released",
           "notification.deliver"
@@ -3490,6 +3493,7 @@
           "offer-expired",
           "booking-in-past",
           "unit-in-repair",
+          "issue-too-early",
           "service-unavailable",
           "internal"
         ]
@@ -3508,6 +3512,7 @@
           "/problems/offer-expired",
           "/problems/booking-in-past",
           "/problems/unit-in-repair",
+          "/problems/issue-too-early",
           "/problems/service-unavailable",
           "/problems/internal"
         ]

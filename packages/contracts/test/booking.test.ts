@@ -30,6 +30,12 @@ describe("CreateBookingRequest", () => {
 });
 
 describe("FineRequest", () => {
+  it("сума штрафу не більша за integer бази (регресія: 500 від PostgreSQL)", () => {
+    const id = "6f1c1b7e-8a4b-4c39-9a51-3b7f2a9d1e01";
+    expect(FineRequest.safeParse({ idempotencyKey: id, bookingId: id, kind: "damage", amountMinor: 2_147_483_647 }).success).toBe(true);
+    const r = FineRequest.safeParse({ idempotencyKey: id, bookingId: id, kind: "damage", amountMinor: 2_147_483_648 });
+    expect(toFieldErrors(r.error!)).toEqual([{ path: "amountMinor", code: "too-big" }]);
+  });
   it("штраф за пізнє повернення рахує лише система", () => {
     expect(FineRequest.safeParse({ idempotencyKey: id, bookingId: id, kind: "late-return", amountMinor: 100 }).success).toBe(false);
   });

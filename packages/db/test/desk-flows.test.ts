@@ -1,8 +1,9 @@
 // Потоки пункту на справжньому PostgreSQL: ремонт, пізнє повернення, штрафи.
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FlowError, atRiskBookingsFor, cancelBooking, confirmBooking, countLockWaiters, restoreAtRisk, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
+import { FlowError, atRiskBookingsFor, withConflictRetry, cancelBooking, confirmBooking, restoreAtRisk, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
+import { countLockWaiters } from "./lock-waiters.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
 
 let t: TestDb;
@@ -183,4 +184,37 @@ describe("регресія: вихід зі стану «під загрозою
       await tt.stop();
     }
   }, 240_000);
+});
+
+describe("регресія: видача заздалегідь і прийом до початку", () => {
+  it("видача раніше ніж за добу — issue-too-early; прийом до початку знімає утримання без 500", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 1 });
+      const b = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-06-10T07:00:00Z", "2026-06-11T07:00:00Z"));
+      await confirmBooking(ctxAt(tt, NOW), clientId(1), b.booking.id);
+      expect(await slug(issueBooking(ctxAt(tt, "2026-06-09T06:59:00Z"), staff, b.booking.id))).toBe("issue-too-early");
+      await issueBooking(ctxAt(tt, "2026-06-09T07:00:00Z"), staff, b.booking.id);
+      // Клієнт передумав і повернув одразу: 07:30 + 3 год обслуговування < початку броні.
+      const ret = await receiveBooking(ctxAt(tt, "2026-06-09T07:30:00Z"), staff, b.booking.id);
+      expect(ret.booking.status).toBe("returned");
+      expect((await tt.db.select().from(schema.unitHolds)).filter((h) => h.active)).toEqual([]);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("регресія: вичерпані повтори конфлікту — помилка з каталогу, а не 500", () => {
+  const pgError = (code: string) => Object.assign(new Error("pg"), { cause: { code } });
+  it.each([["23P01", "unit-unavailable"], ["40001", "service-unavailable"], ["40P01", "service-unavailable"]])("%s → %s", async (code, expected) => {
+    let calls = 0;
+    const err = await withConflictRetry(3, async () => {
+      calls += 1;
+      throw pgError(code);
+    }).catch((e: unknown) => e);
+    expect(calls).toBe(3);
+    expect(err).toBeInstanceOf(FlowError);
+    expect((err as FlowError).slug).toBe(expected);
+  });
 });
