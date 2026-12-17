@@ -1,7 +1,7 @@
 // Потоки пункту на справжньому PostgreSQL: ремонт, пізнє повернення, штрафи.
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FlowError, atRiskBookingsFor, withConflictRetry, cancelBooking, confirmBooking, restoreAtRisk, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
+import { FlowError, atRiskBookingsFor, loadMyBookings, withConflictRetry, cancelBooking, confirmBooking, restoreAtRisk, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { countLockWaiters } from "./lock-waiters.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
@@ -245,6 +245,32 @@ describe("регресія: штрафи й ключі сповіщень", () =
       const repair = await sendToRepair(ctxAt(tt, "2026-06-15T08:00:00Z"), staff, IDS.k1);
       const [hold] = (await tt.db.select().from(schema.unitHolds)).filter((h) => h.bookingId === b.booking.id);
       expect(repair.effects.notifications.map((n) => n.dedupeKey)).toEqual([`booking-reassigned:${hold!.id}:${IDS.k1}>${IDS.k2}:2026-06-15T08:00:00.000Z`]);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("регресія: бронь «під загрозою» вдруге", () => {
+  it("бронь показує лише свою одиницю; повторне «під загрозою» — нове сповіщення", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 3 });
+      const a = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-07-05T07:00:00Z", "2026-07-06T07:00:00Z"));
+      const b = await createBooking(ctxAt(tt, NOW), clientId(2), bookingRequest("2026-07-05T07:00:00Z", "2026-07-06T07:00:00Z"));
+      const first = await sendToRepair(ctxAt(tt, "2026-06-02T08:00:00Z"), staff, IDS.k1);
+      expect(first.atRisk).toEqual([a.booking.id]);
+      const itemsOfA = async () => (await loadMyBookings(tt.db, clientId(1), new Date(NOW))).bookings.find((x) => x.id === a.booking.id)!;
+      // «Під загрозою»: зламана одиниця — не одиниця броні.
+      expect((await itemsOfA()).items).toEqual([]);
+      await cancelBooking(ctxAt(tt, "2026-06-03T08:00:00Z"), clientId(2), b.booking.id);
+      await restoreAtRisk(ctxAt(tt, "2026-06-03T08:00:00Z"), a.booking.id);
+      expect((await itemsOfA()).items.map((i) => i.unitId)).toEqual([IDS.k2]);
+      const second = await sendToRepair(ctxAt(tt, "2026-06-04T08:00:00Z"), staff, IDS.k2);
+      expect(second.atRisk).toEqual([a.booking.id]);
+      // Обидва сповіщення в outbox (раніше друге відкидалось тим самим ключем).
+      const atRisk = (await tt.db.select().from(schema.notificationOutbox)).filter((n) => n.payload.bookingId === a.booking.id && n.payload.kind === "booking-at-risk");
+      expect(atRisk).toHaveLength(2);
     } finally {
       await tt.stop();
     }

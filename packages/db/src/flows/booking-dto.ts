@@ -15,11 +15,22 @@ export const localTimes = (start: Date, end: Date, timeZone: TimeZone) => ({
   startsAt: toLocalDateTime(start, timeZone), endsAt: toLocalDateTime(end, timeZone), timeZone,
 });
 
+/**
+ * Одиниці броні. Поки бронь жива — лише активні утримання: зняте (ремонт, «під загрозою») — не її одиниця
+ * (регресія: після restoreAtRisk бронь показувала і зламану, і нову одиницю). Завершена бронь показує активні,
+ * а якщо їх немає (відміна) — ті, що були.
+ */
+const LIVE = new Set(["created", "confirmed", "issued"]);
+const itemsOf = <T extends { active: boolean }>(status: string, own: readonly T[]): readonly T[] => {
+  const active = own.filter((i) => i.active);
+  return LIVE.has(status) || active.length > 0 ? active : own;
+};
+
 export const toBookingDtos = async (db: Db | Tx, rows: readonly BookingRow[]): Promise<Booking[]> => {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const items = await db
-    .select({ bookingId: unitHolds.bookingId, modelId: unitHolds.modelId, unitId: unitHolds.unitId, inventoryNumber: units.inventoryNumber })
+    .select({ bookingId: unitHolds.bookingId, active: unitHolds.active, modelId: unitHolds.modelId, unitId: unitHolds.unitId, inventoryNumber: units.inventoryNumber })
     .from(unitHolds)
     .innerJoin(units, eq(units.id, unitHolds.unitId))
     .where(inArray(unitHolds.bookingId, ids))
@@ -40,7 +51,7 @@ export const toBookingDtos = async (db: Db | Tx, rows: readonly BookingRow[]): P
       interval: { startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString() },
       local: localTimes(b.startsAt, b.endsAt, zones.get(b.locationId)!),
       quote: b.quote,
-      items: items.filter((i) => i.bookingId === b.id).map(({ modelId, unitId, inventoryNumber }) => ({ modelId, unitId, inventoryNumber })),
+      items: itemsOf(b.status, items.filter((i) => i.bookingId === b.id)).map(({ modelId, unitId, inventoryNumber }) => ({ modelId, unitId, inventoryNumber })),
       contact: { name: b.contactName, phone: b.contactPhone, email: b.contactEmail },
       createdAt: b.createdAt.toISOString(),
       confirmBy: b.confirmBy.toISOString(),

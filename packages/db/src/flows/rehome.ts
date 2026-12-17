@@ -75,7 +75,8 @@ export const rehomeHolds = async (
   for (const bookingId of result.atRisk) {
     await tx.update(bookings).set({ atRisk: true }).where(eq(bookings.id, bookingId));
     effects.notifications.push({
-      dedupeKey: `booking-at-risk:${bookingId}`, userId: userOf.get(bookingId)!, kind: "booking-at-risk", bookingId, offerId: null, money: null,
+      // Ключ — подія, а не бронь: після restoreAtRisk бронь може знову потрапити «під загрозу», і це нове сповіщення.
+      dedupeKey: `booking-at-risk:${bookingId}:${now.toISOString()}`, userId: userOf.get(bookingId)!, kind: "booking-at-risk", bookingId, offerId: null, money: null,
     });
   }
   effects.invalidate.push(...availabilityTags(locationId, modelIds));
