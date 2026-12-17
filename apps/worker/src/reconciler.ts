@@ -2,7 +2,7 @@
 // після простою воркера чи FLUSHALL кожна дія виконується рівно один раз (умовні переходи в потоках).
 import {
   autoCancelUnconfirmed, deliverNotification, dueAtRisk, restoreAtRisk, dueAutoCancel, dueNoShow, dueOfferExpiry, expireOffer, handleOverdue,
-  markNoShow, offerReleased, overdueIssued, pendingOutbox, safeErrorFields, waitedModels,
+  lapseWaitlistEntries, markNoShow, offerReleased, overdueIssued, pendingOutbox, safeErrorFields, waitedModels,
 } from "@rental/db";
 import { type HandlerDeps, applyEffects, ctxOf } from "./handlers.ts";
 import { SYSTEM_REQUEST_ID, withRequestId } from "./logger.ts";
@@ -19,6 +19,7 @@ export interface ReconcileReport {
   overdueChecked: number;
   notificationsDelivered: number;
   atRiskRestored: number;
+  waitlistLapsed: number;
 }
 
 /**
@@ -36,7 +37,7 @@ const each = async <T>(deps: HandlerDeps, kind: string, items: readonly T[], idO
 };
 
 export const reconcileOnce = async (deps: HandlerDeps, opts: ReconcileOptions): Promise<ReconcileReport> => {
-  const report: ReconcileReport = { autoCancelled: 0, noShow: 0, offersExpired: 0, overdueChecked: 0, notificationsDelivered: 0, atRiskRestored: 0 };
+  const report: ReconcileReport = { autoCancelled: 0, noShow: 0, offersExpired: 0, overdueChecked: 0, notificationsDelivered: 0, atRiskRestored: 0, waitlistLapsed: 0 };
   const now = () => deps.clock.now();
 
   // Дія виконується з requestId, яким було створено сутність, — щоб її можна було простежити.
@@ -86,6 +87,14 @@ export const reconcileOnce = async (deps: HandlerDeps, opts: ReconcileOptions): 
       }
       await applyEffects(deps, e, b.requestId);
     })
+  );
+  // Записи черги, інтервал яких почався, — кінцевий стан (місце їм уже не запропонують).
+  await each(deps, "waitlist-lapse", [null], () => "batch", () =>
+    withRequestId(SYSTEM_REQUEST_ID, async () => {
+      const lapsed = await lapseWaitlistEntries(ctxOf(deps, SYSTEM_REQUEST_ID), opts.batch);
+      report.waitlistLapsed += lapsed.length;
+      if (lapsed.length) deps.logger.info({ entries: lapsed.length }, "waitlist entries lapsed");
+    }),
   );
   // Місця для черги: пропозиція могла загубитись разом із задачею в Redis.
   await each(deps, "waitlist", await waitedModels(deps.db, now()), (pair) => `${pair.locationId}:${pair.modelId}`, (pair) =>

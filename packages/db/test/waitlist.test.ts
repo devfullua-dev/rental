@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FlowError, acceptOffer, cancelBooking, createBooking, declineOffer, expireOffer, joinWaitlist, offerReleased, schema } from "../src/index.ts";
+import { FlowError, acceptOffer, lapseWaitlistEntries, loadMyBookings, cancelBooking, createBooking, declineOffer, expireOffer, joinWaitlist, offerReleased, schema } from "../src/index.ts";
 import { requestHash } from "../src/flows/bookings.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { countLockWaiters } from "./lock-waiters.ts";
@@ -117,5 +117,19 @@ describe("регресія: паралельний повтор запису в 
     expect(result.replayed).toBe(true);
     const rows = await t.db.select().from(schema.waitlistEntries).where(eq(schema.waitlistEntries.userId, clientId(9)));
     expect(rows.map((r) => r.id)).toEqual([result.entry.id]);
+  });
+});
+
+describe("регресія: запис черги, інтервал якого почався", () => {
+  it("звірка переводить його у кінцевий стан, «Мої броні» його не показують; повтор — no-op", async () => {
+    const req = { ...bookingRequest("2026-06-25T07:00:00Z", "2026-06-26T07:00:00Z"), idempotencyKey: randomUUID() };
+    const { entry } = await joinWaitlist(ctxAt(t, NOW), clientId(10), req);
+    expect((await loadMyBookings(t.db, clientId(10), new Date(NOW))).waitlist.map((w) => w.entry.id)).toEqual([entry.id]);
+    const after = "2026-06-25T07:00:00Z";
+    expect((await loadMyBookings(t.db, clientId(10), new Date(after))).waitlist).toEqual([]);
+    expect(await lapseWaitlistEntries(ctxAt(t, "2026-06-25T06:59:59Z"), 100)).not.toContain(entry.id);
+    expect(await lapseWaitlistEntries(ctxAt(t, after), 100)).toContain(entry.id);
+    expect(await lapseWaitlistEntries(ctxAt(t, after), 100)).not.toContain(entry.id);
+    expect((await entryOf(clientId(10))).status).toBe("cancelled");
   });
 });

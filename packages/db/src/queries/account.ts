@@ -37,7 +37,8 @@ export const loadMyBookings = async (db: Db, userId: string, now: Date): Promise
   const entries = await db
     .select()
     .from(waitlistEntries)
-    .where(and(eq(waitlistEntries.userId, userId), inArray(waitlistEntries.status, ["waiting", "offered"])))
+    // Запис, інтервал якого вже почався, не показується, навіть якщо звірка ще не закрила його.
+    .where(and(eq(waitlistEntries.userId, userId), inArray(waitlistEntries.status, ["waiting", "offered"]), gt(waitlistEntries.startsAt, now)))
     .orderBy(asc(waitlistEntries.createdAt));
   const offers = entries.length
     ? await db.select().from(waitlistOffers).where(and(inArray(waitlistOffers.entryId, entries.map((e) => e.id)), eq(waitlistOffers.status, "pending")))

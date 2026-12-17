@@ -2,7 +2,7 @@
 // EXCLUDE-обмеженням, що й броні: одне місце фізично не може бути запропоноване двом одночасно.
 import type { BookingTarget, OfferDecisionRequest, TimeZone, WaitlistEntry, WaitlistOffer } from "@rental/contracts";
 import { allocate, blockedUntil, isOfferExpired, noShowAt, offerExpiresAt, queueOrder, quote } from "@rental/domain";
-import { and, asc, eq, gt, inArray, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lte, or } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { bookings, kitParts, unitHolds, waitlistEntries, waitlistOffers } from "../schema.ts";
 import { loadBooking, localTimes } from "./booking-dto.ts";
@@ -123,6 +123,21 @@ export const offerReleased = async (ctx: FlowContext, locationId: string, modelI
       return effects;
     }),
   );
+
+/**
+ * Записи черги, інтервал яких уже почався, — кінцевий стан «відмінено»: місце їм більше не запропонують
+ * (регресія: такі записи лишались «очікує» назавжди й показувались у «Моїх бронях»). Умовний перехід — повтор нічого не змінює.
+ */
+export const lapseWaitlistEntries = async (ctx: FlowContext, limit: number): Promise<string[]> => {
+  const due = await ctx.db.select({ id: waitlistEntries.id }).from(waitlistEntries)
+    .where(and(eq(waitlistEntries.status, "waiting"), lte(waitlistEntries.startsAt, ctx.now)))
+    .orderBy(asc(waitlistEntries.startsAt), asc(waitlistEntries.id)).limit(limit);
+  if (due.length === 0) return [];
+  const lapsed = await ctx.db.update(waitlistEntries).set({ status: "cancelled" })
+    .where(and(inArray(waitlistEntries.id, due.map((d) => d.id)), eq(waitlistEntries.status, "waiting"), lte(waitlistEntries.startsAt, ctx.now)))
+    .returning({ id: waitlistEntries.id });
+  return lapsed.map((r) => r.id);
+};
 
 const lockOffer = async (tx: Tx, offerId: string) => {
   const [offer] = await tx.select().from(waitlistOffers).where(eq(waitlistOffers.id, offerId)).for("update");
