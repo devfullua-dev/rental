@@ -1,6 +1,7 @@
 // Публічні маршрути: здоров'я, користувачі для входу, сесія, каталог, модель, ціна.
 import { ROUTES } from "@rental/contracts";
-import { type Db, buildCatalog, listUsers, loadAvailability, loadQuote, pingDb } from "@rental/db";
+import { type Db, buildCatalog, listUsers, loadAvailability, loadLocation, loadQuote, pingDb } from "@rental/db";
+import { localDateOf } from "@rental/domain";
 import { Controller, Get, HttpCode, Inject, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { SessionService } from "../auth/session.service.ts";
@@ -8,12 +9,14 @@ import { CatalogCache } from "../catalog-cache.service.ts";
 import { ProblemException } from "../http/problem.ts";
 import { toInstantInterval } from "../http/local-time.ts";
 import { nestPath, output, parseInput } from "../http/route.ts";
-import { DB, REDIS } from "../tokens.ts";
+import type { Clock } from "../clock/clock.ts";
+import { CLOCK, DB, REDIS } from "../tokens.ts";
 
 @Controller()
 export class PublicController {
   constructor(
     @Inject(DB) private readonly db: Db,
+    @Inject(CLOCK) private readonly clock: Clock,
     @Inject(REDIS) private readonly redis: { status: string },
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(CatalogCache) private readonly cache: CatalogCache,
@@ -68,7 +71,8 @@ export class PublicController {
   @Get(nestPath(ROUTES.getAvailability))
   async availability(@Req() req: Request) {
     const { params, query } = parseInput(ROUTES.getAvailability, req);
-    return output(ROUTES.getAvailability, await loadAvailability(this.db, params.id, query.locationId, query.from));
+    const from = query.from ?? localDateOf(this.clock.now(), (await loadLocation(this.db, query.locationId)).timeZone);
+    return output(ROUTES.getAvailability, await loadAvailability(this.db, params.id, query.locationId, from));
   }
 
   @Post(nestPath(ROUTES.quote))

@@ -29,6 +29,11 @@ describe("загальне", () => {
     expect((await c.get("/health")).body).toEqual({ status: "ok", redis: "up" });
     expect((await c.get("/auth/users")).body!.users).toHaveLength(5);
   });
+  it("календар без from — від сьогодні в поясі пункту за годинником сервера", async () => {
+    const r = await client(h).get(`/models/${CANOE}/availability?locationId=${KYIV}`);
+    expect(r.body!.days).toHaveLength(60);
+    expect(r.body!.days[0].date).toBe("2026-06-15");
+  });
   it("помилки — application/problem+json з type із каталогу", async () => {
     const c = client(h);
     const unknown = await c.get("/nope");

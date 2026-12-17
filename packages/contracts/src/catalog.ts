@@ -92,7 +92,8 @@ export const ModelIdParams = z.object({ id: Id }).strict();
 
 export const AVAILABILITY_DAYS = 60;
 
-export const AvailabilityQuery = z.object({ locationId: Id, from: LocalDate }).strict();
+/** `from` не вказано — календар від сьогодні в поясі пункту за годинником сервера. */
+export const AvailabilityQuery = z.object({ locationId: Id, from: LocalDate.optional() }).strict();
 export type AvailabilityQuery = z.infer<typeof AvailabilityQuery>;
 
 export const AvailabilityDay = z
