@@ -17,6 +17,8 @@ export default defineConfig({
       },
     })),
     passWithNoTests: false,
+    // Файли по черзі в усіх проєктах: контейнери різних проєктів не стартують одночасно (без гонок за ресурси Docker).
+    fileParallelism: false,
     coverage: {
       provider: "v8",
       // ТЗ: у packages/domain покриття рядків не нижче 90%.
