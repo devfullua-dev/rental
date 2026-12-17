@@ -4,3 +4,4 @@ export * from "./bookings.ts";
 export * from "./desk.ts";
 export * from "./notifications.ts";
 export * from "./targets.ts";
+export * from "./waitlist.ts";
