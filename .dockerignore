@@ -12,6 +12,8 @@
 .git
 .drift-check-*
 playwright-report
+apps/web/e2e
+apps/web/playwright.config.ts
 test-results
 docs
 rental_prompt.md

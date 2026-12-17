@@ -69,6 +69,16 @@ const WEB_FIELD_COMPONENT = "apps/web/src/components/field.tsx";
 const RAW_FORM_FIELDS = [
   { selector: "JSXOpeningElement[name.name=/^(input|select|textarea)$/]", message: "Поля форми — лише через компоненти field.tsx (з пов'язаним label)." },
 ];
+/** e2e (ТЗ): елементи шукаються лише за роллю й доступним ім'ям; чекаємо на подію, а не на таймаут. */
+const E2E_LOCATORS = [
+  {
+    selector: "CallExpression[callee.property.name=/^(locator|getByText|getByTestId|getByPlaceholder|getByAltText|getByTitle|\\$|\\$\\$|\\$eval|\\$\\$eval|waitForSelector)$/]",
+    message: "e2e: елементи — лише getByRole / getByLabel, без CSS-селекторів, тексту й test id.",
+  },
+  { selector: "Property[key.name=/^(hasText|hasNotText)$/]", message: "e2e: звужуйте пошук роллю й ім'ям (filter({ has: getByRole(...) })), а не текстом." },
+  { selector: "CallExpression[callee.property.name='waitForTimeout']", message: "e2e: чекайте на подію чи стан (expect, expect.poll), а не на таймаут." },
+  { selector: "MemberExpression[object.name='test'][property.name='only']", message: "e2e: test.only не комітимо." },
+];
 const syntax = (...sets) => ["error", ...sets.flat()];
 
 export default tseslint.config(
@@ -160,6 +170,7 @@ export default tseslint.config(
   { files: [WEB_FIELD_COMPONENT], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, CLOCK_ONLY, MONEY, RAW_SQL, WEB_JSX) } },
   { files: NEXT_DEFAULT_EXPORT_FILES, rules: { "no-restricted-syntax": syntax(CLOCK_ONLY, MONEY, RAW_SQL, WEB_JSX, RAW_FORM_FIELDS) } },
   { files: ["**/*.config.{ts,mjs}"], rules: { "no-restricted-syntax": syntax(CLOCK_ONLY, MONEY) } },
+  { files: ["apps/web/e2e/**"], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, CLOCK_ONLY, MONEY, RAW_SQL, E2E_LOCATORS) } },
   { files: ["**/src/config/**", "**/config.ts", "**/*.config.{ts,mjs}", "scripts/**"], rules: { "no-restricted-properties": "off" } },
   // Модуль годинника — єдине місце, де читається поточний час.
   { files: ["**/src/clock/**", "**/clock.ts", "scripts/**"], rules: { "no-restricted-syntax": syntax(DEFAULT_EXPORT, MONEY) } },

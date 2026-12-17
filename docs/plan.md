@@ -71,6 +71,12 @@ Node 24.15 · pnpm 12.29.0 · Next 16.5.2 · React 19.3.1 · NestJS 12.7 · driz
 ## Етап 9 — інтеграційні та e2e тести
 - Testcontainers: 50 паралельних броней; ремонт з переназначенням; лист очікування не двом; авто-відміна/«не прийшов» при зупиненому воркері та після FLUSHALL — рівно раз.
 - Playwright проти compose: комплект → видача → пізній прийом → штраф, повернення застави, сповіщення; те саме з `javaScriptEnabled: false`; лише `getByRole`/`getByLabel`.
+- Рішення (погоджено):
+  - `pnpm e2e` (`scripts/e2e.mjs`) — окремий проєкт compose `rental-e2e` (порт 8089) з `docker-compose.e2e.yml`: щоразу `down -v` → чистий стан; фіксований `SEED_ANCHOR` у минулому, тож найближчі дні вільні від броней сиду. `--keep` лишає стек для дебагу.
+  - Тести в `apps/web/e2e` (нового пакета немає), конфіг `apps/web/playwright.config.ts`; проєкти `chromium-js` (Київ) і `chromium-no-js` (Варшава, `javaScriptEnabled: false`); один воркер, без ретраїв.
+  - Пізнє повернення без підробки годинника: бронь на найближчу хвилину, тест чекає, доки час сервера (заголовок `Date` nginx) перейде за кінець.
+  - ESLint для `apps/web/e2e/**`: заборонені `locator`, `getByText`, `getByTestId`, `filter({ hasText })`, `waitForTimeout`, `test.only`.
+  - `pnpm verify` перевіряє e2e-код (typecheck + lint), сам прогін — `pnpm e2e` (збірка образів — хвилини; історію проганяють покомітно).
 
 ## Етап 10 — документація і фінальна перевірка
 - ADR: `0001-no-double-booking`, `0002-prices-and-time`, `0003-waitlist`, `0004-cache`.
