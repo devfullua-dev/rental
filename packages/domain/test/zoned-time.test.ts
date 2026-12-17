@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOUR_MS, addLocalDaysToDate, localCalendar, localDateOf, rentalDays, startOfLocalDate } from "../src/index.ts";
+import { HOUR_MS, LocalTimeError, addLocalDaysToDate, fromLocalDateTime, localCalendar, localDateOf, rentalDays, startOfLocalDate, toLocalDateTime } from "../src/index.ts";
 
 const d = (s: string) => new Date(s);
 const hours = (a: Date, b: Date) => (b.getTime() - a.getTime()) / HOUR_MS;
@@ -60,5 +60,24 @@ describe("календар пункту", () => {
   it("додає календарні дні", () => {
     expect(addLocalDaysToDate("2026-03-28", 2, "Europe/Warsaw")).toBe("2026-03-30");
     expect(localCalendar("2026-05-01", 60, "Europe/Kyiv")).toHaveLength(60);
+  });
+});
+
+describe("місцевий час пункту ↔ момент", () => {
+  it("round-trip у звичайний день", () => {
+    expect(fromLocalDateTime("2026-05-01T10:00", "Europe/Kyiv")).toEqual(new Date("2026-05-01T07:00:00Z"));
+    expect(toLocalDateTime(new Date("2026-05-01T07:00:00Z"), "Europe/Warsaw")).toBe("2026-05-01T09:00");
+  });
+  it("часу, якого не існує при переході на літній, — помилка", () => {
+    expect(() => fromLocalDateTime("2026-03-29T03:30", "Europe/Kyiv")).toThrow(LocalTimeError);
+    expect(fromLocalDateTime("2026-03-29T04:00", "Europe/Kyiv")).toEqual(new Date("2026-03-29T01:00:00Z"));
+  });
+  it("неоднозначний час при переході на зимовий — помилка", () => {
+    expect(() => fromLocalDateTime("2026-10-25T02:30", "Europe/Warsaw")).toThrow(/ambiguous/);
+    expect(fromLocalDateTime("2026-10-25T04:00", "Europe/Warsaw")).toEqual(new Date("2026-10-25T03:00:00Z"));
+  });
+  it("некоректний формат чи дата — помилка", () => {
+    expect(() => fromLocalDateTime("2026-02-30T10:00", "Europe/Kyiv")).toThrow();
+    expect(() => fromLocalDateTime("2026-05-01 10:00", "Europe/Kyiv")).toThrow();
   });
 });

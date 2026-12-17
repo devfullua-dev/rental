@@ -1,6 +1,6 @@
 // Єдиний модуль переводу моментів у часовий пояс пункту (date-fns + @date-fns/tz).
 // Поточний час сюди не потрапляє: усе, що залежить від «зараз», отримує його параметром.
-import { tz } from "@date-fns/tz";
+import { TZDate, tz } from "@date-fns/tz";
 import { addDays, addMinutes, format, isWeekend, startOfDay } from "date-fns";
 import type { TimeZone } from "@rental/contracts";
 
@@ -69,4 +69,33 @@ export const localCalendar = (from: string, count: number, zone: TimeZone): Loca
     const start = addLocalDays(first, i, zone);
     return { date: localDateOf(start, zone), start, end: addLocalDays(first, i + 1, zone), weekend: isLocalWeekend(start, zone) };
   });
+};
+
+/** Помилка переводу місцевого часу: такого часу немає (перехід на літній) або він неоднозначний (на зимовий). */
+export class LocalTimeError extends Error {
+  readonly reason: "nonexistent" | "ambiguous";
+  constructor(reason: "nonexistent" | "ambiguous", local: string) {
+    super(`місцевий час ${local}: ${reason}`);
+    this.name = "LocalTimeError";
+    this.reason = reason;
+  }
+}
+
+/** Момент → місцевий час пункту `YYYY-MM-DDTHH:mm`. */
+export const toLocalDateTime = (instant: Date, zone: TimeZone): string => format(instant, "yyyy-MM-dd'T'HH:mm", at(zone));
+
+/**
+ * Місцевий час пункту `YYYY-MM-DDTHH:mm` → момент. Суворо: час, якого не існує (03:30 у день переходу
+ * на літній), чи неоднозначний (03:30 у день переходу на зимовий) — явна помилка, а не здогадка.
+ */
+export const fromLocalDateTime = (local: string, zone: TimeZone): Date => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);
+  if (!m) throw new LocalTimeError("nonexistent", local);
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const result = plain(new TZDate(y, mo - 1, d, h, mi, zone));
+  if (toLocalDateTime(result, zone) !== local) throw new LocalTimeError("nonexistent", local);
+  for (const shift of [-HOUR_MS, HOUR_MS]) {
+    if (toLocalDateTime(new Date(result.getTime() + shift), zone) === local) throw new LocalTimeError("ambiguous", local);
+  }
+  return result;
 };
