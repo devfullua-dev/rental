@@ -9,6 +9,15 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, updateTag: () => undefined, refresh: () => undefined }));
 vi.mock("next/navigation", () => ({ redirect: () => undefined }));
+// Рядки логу web: requestId і поля кожного рядка.
+const logLines: { requestId: string; fields: Record<string, unknown>; msg: string }[] = [];
+vi.mock("../src/lib/logger.ts", () => {
+  const make = (requestId: string, bound: Record<string, unknown>) => {
+    const write = (fields: Record<string, unknown>, msg: string) => logLines.push({ requestId, fields: { ...bound, ...fields }, msg });
+    return { child: (more: Record<string, unknown>) => make(requestId, { ...bound, ...more }), info: write, error: write };
+  };
+  return { requestLogger: (requestId: string) => make(requestId, {}) };
+});
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const problem = (status: number, slug: string) => json(status, { type: `/problems/${slug}`, title: "x", status, requestId: "r" });
@@ -17,6 +26,8 @@ const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.stubEnv("API_URL", "http://api.test");
   vi.stubEnv("COOKIE_SECURE", "false");
+  vi.stubEnv("LOG_LEVEL", "silent");
+  logLines.length = 0;
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -32,6 +43,23 @@ describe("клієнт API: будь-яка відмова — явна поми
     const { ROUTES } = await import("@rental/contracts");
     const r = await api(ROUTES.myBookings);
     expect(r).toMatchObject({ ok: false, problem: { type: "/problems/service-unavailable", status: 503, requestId: "req-1" } });
+  });
+});
+
+describe("логи web (регресія: у web не було рядків з requestId)", () => {
+  it("кожен виклик API — рядок з requestId і шаблоном маршруту, без id і query", async () => {
+    const { api } = await import("../src/lib/api.ts");
+    const { ROUTES } = await import("@rental/contracts");
+    const id = randomUUID();
+    fetchMock.mockResolvedValueOnce(problem(404, "not-found"));
+    await api(ROUTES.cancellationQuote, { params: { id } });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    await api(ROUTES.myBookings);
+    expect(logLines.map((l) => [l.requestId, l.msg, l.fields.route, l.fields.status])).toEqual([
+      ["req-1", "api call", ROUTES.cancellationQuote.path, 404],
+      ["req-1", "api unavailable", ROUTES.myBookings.path, undefined],
+    ]);
+    expect(JSON.stringify(logLines)).not.toContain(id);
   });
 });
 

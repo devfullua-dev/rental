@@ -111,7 +111,7 @@ docker compose logs nginx web api worker | grep <requestId>
 
 ## Що працює і що ні при зупиненому Redis
 
-PostgreSQL — джерело правди. Redis — лише кеш і транспорт черги (єдиний модуль `packages/db/src/redis.ts`, усі ключі з префіксом `rental:` і TTL).
+PostgreSQL — джерело правди. Redis — лише кеш і транспорт черги (єдиний модуль `packages/db/src/redis.ts`, усі ключі з префіксом `rental:`; ключі кешу, тегів і записи задач — з TTL, службові структури черги BullMQ — без TTL, бо черга без них не працює, див. [ADR 0004](docs/adr/0004-cache.md)).
 
 **Працює:**
 - каталог, сторінки моделей, вхід і сесії (сесії в PostgreSQL);

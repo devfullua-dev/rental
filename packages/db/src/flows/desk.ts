@@ -1,6 +1,6 @@
 // Потоки співробітника пункту: видача, прийом (зі штрафом за пізнє повернення), штраф, ремонт.
 import type { Booking, FineRequest, RepairResponse, ReturnResponse } from "@rental/contracts";
-import { blockedUntil, conflictsAfterLateReturn, lateFee, settleDeposit } from "@rental/domain";
+import { blockedUntil, canIssueAt, conflictsAfterLateReturn, lateFee, settleDeposit } from "@rental/domain";
 import { and, eq, gt } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { bookings, penalties, tariffs, unitHolds, units } from "../schema.ts";
@@ -32,12 +32,16 @@ export const issueBooking = async (ctx: FlowContext, staff: Staff, bookingId: st
     const row = await staffBooking(tx, staff, bookingId);
     if (row.status === "issued") return { booking: await loadBooking(tx, bookingId), effects: noEffects() };
     if (row.status !== "confirmed" || row.atRisk) throw new FlowError("invalid-transition");
+    // Регресія: видача броні на наступний місяць проходила, а її прийом до початку ламав утримання (500).
+    if (!canIssueAt(row.startsAt, ctx.now)) throw new FlowError("issue-too-early");
     await tx.update(bookings).set({ status: "issued", issuedAt: ctx.now, version: row.version + 1 }).where(eq(bookings.id, bookingId));
     const effects = noEffects();
     effects.notifications.push({
       dedupeKey: `booking-issued:${bookingId}`, userId: row.userId, kind: "booking-issued", bookingId, offerId: null,
       money: { amountMinor: row.quote.depositMinor, currency: row.quote.currency },
     });
+    // Перевірка запізнення — одразу після кінця (handleOverdue діє лише коли кінець уже минув).
+    effects.jobs.push({ name: "booking.handle-overdue", key: bookingId, data: { bookingId }, runAt: new Date(row.endsAt.getTime() + 1_000) });
     await recordOutbox(tx, ctx, effects);
     return { booking: await loadBooking(tx, bookingId), effects };
   });
@@ -77,7 +81,11 @@ export const receiveBooking = async (ctx: FlowContext, staff: Staff, bookingId: 
           const ids = new Set(conflicts.map((c) => c.bookingId));
           await rehomeHolds(tx, unitHoldsRows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects);
         }
-        await tx.update(unitHolds).set({ blockedUntil: until }).where(eq(unitHolds.id, hold.id));
+        // Повернули ще до початку броні з обслуговуванням: одиниця вільна, утримання знімається
+        // (інакше [початок, межа) порожній і порушує unit_holds_period_chk — регресія, 500 при прийомі).
+        await tx.update(unitHolds)
+          .set(until.getTime() > hold.startsAt.getTime() ? { blockedUntil: until } : { active: false })
+          .where(eq(unitHolds.id, hold.id));
       }
 
       const pens = await tx.select({ amountMinor: penalties.amountMinor }).from(penalties).where(eq(penalties.bookingId, bookingId));

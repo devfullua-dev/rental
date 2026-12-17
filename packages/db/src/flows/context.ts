@@ -22,7 +22,7 @@ export class FlowError extends Error {
   }
 }
 
-export type ScheduledJobName = "booking.expire-unconfirmed" | "booking.mark-no-show" | "waitlist.expire-offer";
+export type ScheduledJobName = "booking.expire-unconfirmed" | "booking.mark-no-show" | "booking.handle-overdue" | "waitlist.expire-offer";
 
 export interface ScheduledJob {
   name: ScheduledJobName;
@@ -64,7 +64,10 @@ export const withConflictRetry = async <T>(attempts: number, fn: (attempt: numbe
     try {
       return await fn(attempt);
     } catch (err) {
-      if (attempt >= attempts || !isPgConflict(err)) throw err;
+      if (!isPgConflict(err)) throw err;
+      // Спроби вичерпано: явна помилка з каталогу, а не 500. Перетин утримань — місць немає;
+      // серіалізація чи взаємне блокування — тимчасова відмова, запит можна повторити.
+      if (attempt >= attempts) throw new FlowError(pgCode(err) === "23P01" ? "unit-unavailable" : "service-unavailable");
     }
   }
 };

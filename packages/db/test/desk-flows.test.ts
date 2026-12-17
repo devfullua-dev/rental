@@ -1,6 +1,7 @@
 // Потоки пункту на справжньому PostgreSQL: ремонт, пізнє повернення, штрафи.
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FlowError, confirmBooking, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
+import { FlowError, atRiskBookingsFor, cancelBooking, confirmBooking, countLockWaiters, restoreAtRisk, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
 
@@ -106,6 +107,78 @@ describe("прострочення, що триває (воркер)", () => {
       await receiveBooking(ctxAt(tt, "2026-06-03T10:00:00Z"), staff, late.booking.id);
       // Регресія: обслуговування береться з тарифу (3 год), а не з уже зсунутої межі.
       expect((await holdOf(late.booking.id)).blockedUntil).toEqual(new Date("2026-06-03T13:00:00Z"));
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("регресія: ремонт паралельно з бронюванням", () => {
+  it("бронь, що стартувала під час незафіксованого ремонту, чекає на нього й не сідає на одиницю в ремонті", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 1, kayaks: 1 });
+      let booking: Promise<string> | undefined;
+      // Ремонт відкритий вручну, як усередині sendToRepair: рядок одиниці заблоковано, ремонт ще не зафіксовано.
+      await tt.db.transaction(async (tx) => {
+        await tx.select().from(schema.units).where(eq(schema.units.id, IDS.k1)).for("update");
+        await tx.update(schema.units).set({ inRepairSince: new Date(NOW) }).where(eq(schema.units.id, IDS.k1));
+        booking = createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-07-01T07:00:00Z", "2026-07-01T09:00:00Z"))
+          .then(() => "created", (err: unknown) => (err instanceof FlowError ? err.slug : "error"));
+        // Подія, а не таймаут: або бронь уже завершилась (баг), або її транзакція чекає на блокування одиниці.
+        const settled = booking.then(() => true);
+        while (!(await Promise.race([settled, Promise.resolve(false)])) && (await countLockWaiters(tt.db)) === 0) { /* чекаємо */ }
+      });
+      expect(await booking).toBe("unit-unavailable");
+      const onRepaired = (await tt.db.select().from(schema.unitHolds)).filter((h) => h.active && h.unitId === IDS.k1);
+      expect(onRepaired).toEqual([]);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("видача ставить перевірку запізнення на кінець броні", () => {
+  it("задача booking.handle-overdue одразу після кінця", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 1 });
+      const b = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-06-02T07:00:00Z", "2026-06-03T07:00:00Z"));
+      await confirmBooking(ctxAt(tt, NOW), clientId(1), b.booking.id);
+      const issued = await issueBooking(ctxAt(tt, "2026-06-02T07:05:00Z"), staff, b.booking.id);
+      expect(issued.effects.jobs).toEqual([
+        { name: "booking.handle-overdue", key: b.booking.id, data: { bookingId: b.booking.id }, runAt: new Date("2026-06-03T07:00:01Z") },
+      ]);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("регресія: вихід зі стану «під загрозою»", () => {
+  it("коли одиниця звільняється, бронь знову отримує її, знімає прапорець і сповіщає клієнта; повтор — no-op", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 3 });
+      const a = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-07-05T07:00:00Z", "2026-07-06T07:00:00Z"));
+      const b = await createBooking(ctxAt(tt, NOW), clientId(2), bookingRequest("2026-07-05T07:00:00Z", "2026-07-06T07:00:00Z"));
+      const repair = await sendToRepair(ctxAt(tt, NOW), staff, IDS.k1);
+      expect(repair.atRisk).toEqual([a.booking.id]);
+      expect(repair.effects.released).toEqual([{ locationId: IDS.loc, modelId: IDS.kayak }]);
+      // Поки вільної одиниці немає — нічого не змінюється.
+      expect((await restoreAtRisk(ctxAt(tt, NOW), a.booking.id)).notifications).toEqual([]);
+      await cancelBooking(ctxAt(tt, NOW), clientId(2), b.booking.id);
+      expect((await atRiskBookingsFor(tt.db, IDS.loc, IDS.kayak, new Date(NOW))).map((r) => r.id)).toEqual([a.booking.id]);
+      const restored = await restoreAtRisk(ctxAt(tt, NOW), a.booking.id);
+      expect(restored.notifications.map((n) => n.kind)).toEqual(["booking-reassigned"]);
+      expect((await restoreAtRisk(ctxAt(tt, NOW), a.booking.id)).notifications).toEqual([]);
+      const [row] = await tt.db.select().from(schema.bookings).where(eq(schema.bookings.id, a.booking.id));
+      expect(row!.atRisk).toBe(false);
+      const holds = (await tt.db.select().from(schema.unitHolds)).filter((h) => h.active && h.bookingId === a.booking.id);
+      expect(holds.map((h) => h.unitId)).toEqual([IDS.k2]);
+      // Тепер бронь можна видати.
+      await confirmBooking(ctxAt(tt, NOW), clientId(1), a.booking.id);
+      expect((await issueBooking(ctxAt(tt, "2026-07-05T07:05:00Z"), staff, a.booking.id)).booking.status).toBe("issued");
     } finally {
       await tt.stop();
     }

@@ -146,6 +146,7 @@ services:
       # Server Components і Server Actions ходять до api через внутрішній балансувальник nginx.
       API_URL: http://nginx:8081
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       api:
         condition: service_healthy

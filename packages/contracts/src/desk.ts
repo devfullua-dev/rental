@@ -23,8 +23,11 @@ export type ReturnResponse = z.infer<typeof ReturnResponse>;
 
 /** Штраф, який виписує співробітник. Пізнє повернення рахує система, не співробітник. */
 export const FineKind = PenaltyKind.exclude(["late-return"]);
+/** Найбільший штраф: межа integer у PostgreSQL. Більша сума — помилка біля поля, а не 500 від бази. */
+export const MAX_FINE_MINOR = 2_147_483_647;
+
 export const FineRequest = z
-  .object({ idempotencyKey: IdempotencyKey, bookingId: Id, kind: FineKind, amountMinor: MinorUnits.positive() })
+  .object({ idempotencyKey: IdempotencyKey, bookingId: Id, kind: FineKind, amountMinor: MinorUnits.positive().max(MAX_FINE_MINOR) })
   .strict();
 export type FineRequest = z.infer<typeof FineRequest>;
 

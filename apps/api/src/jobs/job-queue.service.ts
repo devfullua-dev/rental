@@ -1,20 +1,17 @@
 // Єдиний модуль, що ставить задачі BullMQ. Імена — з каталогу contracts, дані перевіряються схемою.
 // Redis — не джерело правди: якщо постановка не вдалася, воркер відновить усе з PostgreSQL.
 import { JOBS, type JobName, QUEUE_NAME, jobId } from "@rental/contracts";
-import { BULL_PREFIX, type BullConnection, type CacheStore, type Effects } from "@rental/db";
+import { BULL_PREFIX, type BullConnection, type Effects } from "@rental/db";
 import { Inject, Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
 import { Queue } from "bullmq";
 import { createHash } from "node:crypto";
 import type { Clock } from "../clock/clock.ts";
-import { CACHE, CLOCK, QUEUE } from "../tokens.ts";
+import { CLOCK, QUEUE } from "../tokens.ts";
 
 /** Скільки чекати Redis при постановці, щоб недоступний Redis не гальмував бронювання. */
 const ENQUEUE_TIMEOUT_MS = 2_000;
 
 const keyOf = (raw: string) => createHash("sha256").update(raw).digest("hex").slice(0, 40);
-
-/** Теги кешу api; решта тегів ефектів — для кешу Next.js. */
-const API_CACHE_TAGS = /^(catalog-base|model:)/;
 
 export interface QueueHandle {
   queue: Queue;
@@ -43,7 +40,6 @@ export class JobQueueService implements OnModuleDestroy {
 
   constructor(
     @Inject(QUEUE) private readonly handle: QueueHandle,
-    @Inject(CACHE) private readonly cache: CacheStore,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -56,9 +52,12 @@ export class JobQueueService implements OnModuleDestroy {
     ]);
   }
 
-  /** Після коміту: скинути теги кешу і поставити задачі. Збій Redis логуються, але не ламає запит. */
+  /**
+   * Після коміту: поставити задачі. Збій Redis логується, але не ламає запит.
+   * Кеш api (база каталогу й модель — тарифи, склад, кількість одиниць) потоки не змінюють, тож скидати нічого:
+   * він живе лише TTL. Теги ефектів (`catalog`, `availability:*`) скидає кеш Next.js у Server Actions.
+   */
   async dispatch(effects: Effects, requestId: string): Promise<void> {
-    await this.cache.invalidateTags(effects.invalidate.filter((t) => API_CACHE_TAGS.test(t)));
     const now = this.clock.now().getTime();
     const tasks: Promise<void>[] = [
       ...effects.notifications.map((n) => this.add("notification.deliver", { ...n, requestId }, keyOf(n.dedupeKey))),

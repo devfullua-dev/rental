@@ -84,7 +84,7 @@ export const offerReleased = async (ctx: FlowContext, locationId: string, modelI
       const ordered = queueOrder(entries.map((e) => ({ ...e, entryId: e.id })));
       for (const entry of ordered) {
         const target = await resolveTarget(tx, locationId, targetOf(entry));
-        const unitList = await loadUnits(tx, locationId, target.parts.map((p) => p.modelId));
+        const unitList = await loadUnits(tx, locationId, target.parts.map((p) => p.modelId), { lock: true });
         const horizon = blockedUntil(entry.endsAt, Math.max(...target.parts.map((p) => p.maintenanceMinutes)));
         const occupancy = await loadOccupancy(tx, unitList.map((u) => u.id), entry.startsAt, horizon);
         const allocation = allocate({ parts: target.parts, units: unitList, occupancy, start: entry.startsAt, end: entry.endsAt });

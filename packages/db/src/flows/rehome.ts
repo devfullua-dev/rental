@@ -26,7 +26,7 @@ export const rehomeHolds = async (
   if (movingHolds.length === 0) return { reassigned: [], atRisk: [] };
   const locationId = movingHolds[0]!.locationId;
   const modelIds = [...new Set(movingHolds.map((h) => h.modelId))];
-  const unitList = await loadUnits(tx, locationId, modelIds);
+  const unitList = await loadUnits(tx, locationId, modelIds, { lock: true });
   const from = new Date(Math.min(...movingHolds.map((h) => h.startsAt.getTime())));
   const to = new Date(Math.max(...movingHolds.map((h) => h.blockedUntil.getTime())));
   // Ідентичність — утримання, а не бронь: комплект тримає кілька одиниць однієї моделі,
@@ -75,6 +75,8 @@ export const rehomeHolds = async (
     });
   }
   effects.invalidate.push(...availabilityTags(locationId, modelIds));
+  // Розклад одиниць змінився: місце могло звільнитись для броні «під загрозою» чи листа очікування (ADR 0003).
+  effects.released.push(...modelIds.map((modelId) => ({ locationId, modelId })));
   return result;
 };
 

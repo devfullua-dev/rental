@@ -2,7 +2,7 @@
 // потоки змінюють стан лише умовно, а уведомлення мають унікальний dedupe_key.
 import { type JobName, JobName as JobNameSchema, parseJobData } from "@rental/contracts";
 import {
-  type Db, type Effects, type FlowContext, autoCancelUnconfirmed, deliverNotification, expireOffer, markNoShow, offerReleased,
+  type Db, type Effects, type FlowContext, atRiskBookingsFor, autoCancelUnconfirmed, deliverNotification, expireOffer, handleOverdue, restoreAtRisk, markNoShow, offerReleased,
 } from "@rental/db";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
@@ -23,9 +23,19 @@ const ctxOf = (deps: HandlerDeps, requestId: string): FlowContext => ({ db: deps
  */
 export const applyEffects = async (deps: HandlerDeps, effects: Effects, requestId: string): Promise<void> => {
   for (const n of effects.notifications) await deliverNotification(deps.db, { ...n, requestId }, deps.clock.now());
-  for (const r of effects.released) {
-    await applyEffects(deps, await offerReleased(ctxOf(deps, requestId), r.locationId, r.modelId), requestId);
+  const places = new Map(effects.released.map((r) => [`${r.locationId}:${r.modelId}`, r]));
+  for (const r of places.values()) await offerReleasedPlace(deps, r.locationId, r.modelId, requestId);
+};
+
+/**
+ * Звільнене місце: спершу — наявним броням «під загрозою» (вони вже прийняті), потім — листу очікування.
+ * Регресія: бронь «під загрозою» не отримувала одиницю, навіть коли та звільнялась.
+ */
+export const offerReleasedPlace = async (deps: HandlerDeps, locationId: string, modelId: string, requestId: string): Promise<void> => {
+  for (const b of await atRiskBookingsFor(deps.db, locationId, modelId, deps.clock.now())) {
+    await applyEffects(deps, await restoreAtRisk(ctxOf(deps, requestId), b.id), requestId);
   }
+  await applyEffects(deps, await offerReleased(ctxOf(deps, requestId), locationId, modelId), requestId);
 };
 
 export const runJob = async (deps: HandlerDeps, rawName: string, rawData: unknown): Promise<void> => {
@@ -39,13 +49,17 @@ export const runJob = async (deps: HandlerDeps, rawName: string, rawData: unknow
       const d = parseJobData(name, rawData);
       return applyEffects(deps, await markNoShow(ctxOf(deps, d.requestId), d.bookingId), d.requestId);
     }
+    case "booking.handle-overdue": {
+      const d = parseJobData(name, rawData);
+      return applyEffects(deps, await handleOverdue(ctxOf(deps, d.requestId), d.bookingId), d.requestId);
+    }
     case "waitlist.expire-offer": {
       const d = parseJobData(name, rawData);
       return applyEffects(deps, await expireOffer(ctxOf(deps, d.requestId), d.offerId), d.requestId);
     }
     case "waitlist.offer-released": {
       const d = parseJobData(name, rawData);
-      return applyEffects(deps, await offerReleased(ctxOf(deps, d.requestId), d.locationId, d.modelId), d.requestId);
+      return offerReleasedPlace(deps, d.locationId, d.modelId, d.requestId);
     }
     case "notification.deliver": {
       const d = parseJobData(name, rawData);

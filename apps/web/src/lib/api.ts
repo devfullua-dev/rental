@@ -5,6 +5,7 @@ import { ProblemDetails, REQUEST_ID_HEADER, type RouteDef, SESSION_COOKIE, makeP
 import { cookies, headers } from "next/headers";
 import type { z } from "zod";
 import { webConfig } from "./config.ts";
+import { requestLogger } from "./logger.ts";
 
 type Infer<T> = T extends z.ZodType ? z.input<T> : undefined;
 type Output<R extends RouteDef> = R["response"] extends z.ZodType ? z.infer<R["response"]> : null;
@@ -44,7 +45,13 @@ const parseJson = (text: string): unknown => {
  * що не відповідає контракту, — це явна помилка service-unavailable, а не виняток, що зносить форму.
  */
 const call = async <R extends RouteDef>(route: R, input: ApiInput<R>, extraHeaders: Record<string, string>): Promise<ApiResult<Output<R>>> => {
-  const unavailable = (): ApiResult<Output<R>> => ({ ok: false, problem: makeProblem("service-unavailable", extraHeaders[REQUEST_ID_HEADER] ?? "web") });
+  const requestId = extraHeaders[REQUEST_ID_HEADER] ?? "web";
+  // Шаблон шляху з контракту, без значень параметрів і query: персональних даних у лозі немає.
+  const log = requestLogger(requestId).child({ method: route.method.toUpperCase(), route: route.path });
+  const unavailable = (reason: string, status?: number): ApiResult<Output<R>> => {
+    log.error({ reason, ...(status !== undefined && { status }) }, "api unavailable");
+    return { ok: false, problem: makeProblem("service-unavailable", requestId) };
+  };
   let res: Response;
   try {
     res = await fetch(buildUrl(route, input), {
@@ -54,16 +61,19 @@ const call = async <R extends RouteDef>(route: R, input: ApiInput<R>, extraHeade
       cache: "no-store",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
-  } catch {
-    return unavailable();
+  } catch (err) {
+    return unavailable(err instanceof Error ? err.name : "fetch-failed");
   }
   const json = parseJson(await res.text().catch(() => ""));
   if (!res.ok) {
     const problem = ProblemDetails.safeParse(json);
-    return problem.success ? { ok: false, problem: problem.data } : unavailable();
+    if (!problem.success) return unavailable("not-problem-json", res.status);
+    log.info({ status: res.status, problem: problem.data.type }, "api call");
+    return { ok: false, problem: problem.data };
   }
   const data = route.response ? route.response.safeParse(json) : { success: true as const, data: null };
-  if (!data.success) return unavailable();
+  if (!data.success) return unavailable("contract-mismatch", res.status);
+  log.info({ status: res.status }, "api call");
   return { ok: true, data: data.data as Output<R>, setCookie: res.headers.getSetCookie() };
 };
 

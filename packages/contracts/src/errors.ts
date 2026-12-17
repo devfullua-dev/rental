@@ -18,6 +18,7 @@ export const PROBLEMS = {
   "offer-expired": { status: 410, title: "Waitlist offer has expired" },
   "booking-in-past": { status: 422, title: "Interval must start in the future" },
   "unit-in-repair": { status: 409, title: "Unit is already in repair" },
+  "issue-too-early": { status: 409, title: "Booking cannot be issued this long before its start" },
   "service-unavailable": { status: 503, title: "Service temporarily unavailable" },
   internal: { status: 500, title: "Internal error" },
 } as const satisfies Record<string, { status: number; title: string }>;

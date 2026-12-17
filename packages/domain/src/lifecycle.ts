@@ -23,6 +23,10 @@ export const holdsUnits = (status: BookingStatus): boolean => HOLDING_STATUSES.i
 /** Клієнт може відмінити бронь, поки її не видали. */
 export const clientCanCancel = (status: BookingStatus): boolean => canTransition(status, "cancelled");
 
+/** Видати бронь можна не раніше ніж за добу до початку. */
+export const ISSUE_EARLY_HOURS = 24;
+export const canIssueAt = (startsAt: Date, now: Date): boolean => startsAt.getTime() - now.getTime() <= ISSUE_EARLY_HOURS * 60 * MINUTE_MS;
+
 export const confirmDeadline = (createdAt: Date): Date => new Date(createdAt.getTime() + CONFIRM_WINDOW_MINUTES * MINUTE_MS);
 export const noShowAt = (startsAt: Date): Date => new Date(startsAt.getTime() + NO_SHOW_AFTER_MINUTES * MINUTE_MS);
 

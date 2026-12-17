@@ -65,11 +65,24 @@ export const LocalDateTime = z
     return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
   }, { message: FieldErrorCode.enum.invalid });
 
+/**
+ * Найдовший інтервал оренди. Без межі публічний розрахунок ціни (подобово) на інтервал у тисячі років
+ * займав би процес надовго — це відмова в обслуговуванні одним запитом.
+ */
+export const MAX_RENTAL_DAYS = 90;
+
+const localMs = (v: string) => Date.parse(`${v}:00Z`);
+
 /** Інтервал у місцевому часі пункту: кінець строго після початку (формат однаковий, тож порівняння рядків коректне). */
 export const LocalInterval = z
   .object({ startsAt: LocalDateTime, endsAt: LocalDateTime })
   .strict()
-  .refine((v) => v.endsAt > v.startsAt, { path: ["endsAt"], message: FieldErrorCode.enum["interval-order"] });
+  .refine((v) => v.endsAt > v.startsAt, { path: ["endsAt"], message: FieldErrorCode.enum["interval-order"] })
+  // Межа за настінним часом пункту; доба переходу часу на годину коротша чи довша — на межу це не впливає.
+  .refine((v) => localMs(v.endsAt) - localMs(v.startsAt) <= MAX_RENTAL_DAYS * 86_400_000, {
+    path: ["endsAt"],
+    message: FieldErrorCode.enum["too-big"],
+  });
 export type LocalInterval = z.infer<typeof LocalInterval>;
 
 /** Моменти броні в місцевому часі пункту — для показу без конвертації на клієнті. */

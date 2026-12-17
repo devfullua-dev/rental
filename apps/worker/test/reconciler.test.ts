@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 const cancelled: string[] = [];
 vi.mock("@rental/db", () => ({
   dueAutoCancel: async () => [{ id: "bad", requestId: "r1" }, { id: "good", requestId: "r2" }],
-  dueNoShow: async () => [], dueOfferExpiry: async () => [], overdueIssued: async () => [], waitedModels: async () => [],
+  dueNoShow: async () => [], dueOfferExpiry: async () => [], overdueIssued: async () => [], waitedModels: async () => [], dueAtRisk: async () => [],
   pendingOutbox: async () => [],
   autoCancelUnconfirmed: async (_ctx: unknown, id: string) => {
     if (id === "bad") throw new Error("boom");

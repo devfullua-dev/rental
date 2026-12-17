@@ -14,6 +14,11 @@ export const JOBS = {
   "booking.expire-unconfirmed": z.object({ bookingId: Id, requestId: RequestId }).strict(),
   /** «Не прийшов» через 3 години після початку. */
   "booking.mark-no-show": z.object({ bookingId: Id, requestId: RequestId }).strict(),
+  /**
+   * Кінець виданої броні: якщо спорядження ще не повернули, одразу підмінити одиницю наступних броней
+   * або позначити їх «під загрозою». Подальші зсуви, поки повернення триває, підхоплює звірка воркера.
+   */
+  "booking.handle-overdue": z.object({ bookingId: Id, requestId: RequestId }).strict(),
   /** Пропозиція з листа очікування спливла (30 хвилин). */
   "waitlist.expire-offer": z.object({ offerId: Id, requestId: RequestId }).strict(),
   /** Звільнилось місце — запропонувати першому підходящому в черзі. */

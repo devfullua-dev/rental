@@ -69,6 +69,13 @@ describe("LocalInterval (місцевий час пункту)", () => {
     const r = LocalInterval.safeParse({ startsAt: "2026-05-02T10:00", endsAt: "2026-05-02T10:00" });
     expect(toFieldErrors(r.error!)).toEqual([{ path: "endsAt", code: "interval-order" }]);
   });
+  it("обмежує довжину інтервалу (регресія: публічний розрахунок ціни на тисячі років)", () => {
+    expect(LocalInterval.safeParse({ startsAt: "2026-01-01T10:00", endsAt: "2026-04-01T10:00" }).success).toBe(true);
+    const r = LocalInterval.safeParse({ startsAt: "2026-01-01T10:00", endsAt: "2026-04-01T10:01" });
+    expect(toFieldErrors(r.error!)).toEqual([{ path: "endsAt", code: "too-big" }]);
+    const huge = LocalInterval.safeParse({ startsAt: "2026-01-01T00:00", endsAt: "9999-12-31T00:00" });
+    expect(toFieldErrors(huge.error!)).toEqual([{ path: "endsAt", code: "too-big" }]);
+  });
   it.each(["2026-02-30T10:00", "2026-05-01T25:00", "2026-05-01 10:00", "2026-05-01T10:00:00Z", ""])("відхиляє %s", (v) => {
     expect(LocalInterval.safeParse({ startsAt: v, endsAt: "2027-01-01T00:00" }).success).toBe(false);
   });

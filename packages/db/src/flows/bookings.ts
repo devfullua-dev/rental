@@ -50,7 +50,7 @@ export const createBooking = async (ctx: FlowContext, userId: string, req: Creat
       const replay = await findReplay(tx, userId, req.idempotencyKey, hash);
       if (replay) return replay;
 
-      const unitList = await loadUnits(tx, req.locationId, modelIds);
+      const unitList = await loadUnits(tx, req.locationId, modelIds, { lock: true });
       const horizon = blockedUntil(end, Math.max(...target.parts.map((p) => p.maintenanceMinutes)));
       const occupancy = await loadOccupancy(tx, unitList.map((u) => u.id), start, horizon);
       const allocation = allocate({ parts: target.parts, units: unitList, occupancy, start, end });

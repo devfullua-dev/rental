@@ -1,7 +1,7 @@
 // Звірка з PostgreSQL — джерелом правди. Виконує все, що вже мало статися, незалежно від Redis:
 // після простою воркера чи FLUSHALL кожна дія виконується рівно один раз (умовні переходи в потоках).
 import {
-  autoCancelUnconfirmed, deliverNotification, dueAutoCancel, dueNoShow, dueOfferExpiry, expireOffer, handleOverdue,
+  autoCancelUnconfirmed, deliverNotification, dueAtRisk, restoreAtRisk, dueAutoCancel, dueNoShow, dueOfferExpiry, expireOffer, handleOverdue,
   markNoShow, offerReleased, overdueIssued, pendingOutbox, waitedModels,
 } from "@rental/db";
 import { type HandlerDeps, applyEffects, ctxOf } from "./handlers.ts";
@@ -18,6 +18,7 @@ export interface ReconcileReport {
   offersExpired: number;
   overdueChecked: number;
   notificationsDelivered: number;
+  atRiskRestored: number;
 }
 
 /**
@@ -35,7 +36,7 @@ const each = async <T>(deps: HandlerDeps, kind: string, items: readonly T[], idO
 };
 
 export const reconcileOnce = async (deps: HandlerDeps, opts: ReconcileOptions): Promise<ReconcileReport> => {
-  const report: ReconcileReport = { autoCancelled: 0, noShow: 0, offersExpired: 0, overdueChecked: 0, notificationsDelivered: 0 };
+  const report: ReconcileReport = { autoCancelled: 0, noShow: 0, offersExpired: 0, overdueChecked: 0, notificationsDelivered: 0, atRiskRestored: 0 };
   const now = () => deps.clock.now();
 
   // Дія виконується з requestId, яким було створено сутність, — щоб її можна було простежити.
@@ -73,6 +74,17 @@ export const reconcileOnce = async (deps: HandlerDeps, opts: ReconcileOptions): 
     withRequestId(b.requestId, async () => {
       report.overdueChecked += 1;
       await applyEffects(deps, await handleOverdue(ctxOf(deps, b.requestId), b.id), b.requestId);
+    })
+  );
+  // Броні «під загрозою» — раніше за чергу: прийнята бронь має пріоритет над листом очікування.
+  await each(deps, "at-risk", await dueAtRisk(deps.db, now(), opts.batch), (b) => b.id, (b) =>
+    withRequestId(b.requestId, async () => {
+      const e = await restoreAtRisk(ctxOf(deps, b.requestId), b.id);
+      if (e.notifications.length) {
+        report.atRiskRestored += 1;
+        deps.logger.info({ bookingId: b.id }, "at-risk booking got a unit again");
+      }
+      await applyEffects(deps, e, b.requestId);
     })
   );
   // Місця для черги: пропозиція могла загубитись разом із задачею в Redis.
