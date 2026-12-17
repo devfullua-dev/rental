@@ -5,7 +5,7 @@
 
 ## Актуальні версії (перевірено `npm view`, 2026-12-16; фіксуються точно, без `^`/`~`)
 Node 24.15 · pnpm 12.29.0 · Next 16.5.2 · React 19.3.1 · NestJS 12.7 · drizzle-orm 0.45.4 · drizzle-kit 0.31.11 · pg 8.23 · Zod 4.6.7 · BullMQ 6.7 · ioredis 6.2 · pino 10.4 / nestjs-pino 5.3 · Vitest 5.1 · Testcontainers 12.2 · Playwright 1.66 · date-fns 4.4 + @date-fns/tz 1.5 · TypeScript 7.0 · ESLint 10 + typescript-eslint 8.76 + eslint-plugin-boundaries 7.4 · @asteasolutions/zod-to-openapi 9.3.
-Підходи: Next 16 — `"use cache"` + `cacheTag`/`revalidateTag` (Cache Components), `useActionState`, async `searchParams`; Zod 4 (`z.iso.datetime`, `.meta()` для OpenAPI); ESLint flat config.
+Підходи: Next 16 — `unstable_cache` з тегами + `updateTag` (Cache Components вимкнено на Етапі 9: без JS потокові `<Suspense>` не показуються, див. ADR 0004), `useActionState`, async `searchParams`; Zod 4 (`z.iso.datetime`, `.meta()` для OpenAPI); ESLint flat config.
 
 ---
 
@@ -53,7 +53,7 @@ Node 24.15 · pnpm 12.29.0 · Next 16.5.2 · React 19.3.1 · NestJS 12.7 · driz
 Рендеринг (як погоджено):
 | Сторінка | Режим |
 |---|---|
-| `/` каталог | кешований SSR (`"use cache"` + `cacheTag`) по даних, динамічні `searchParams` (фільтри в URL) |
+| `/` каталог | SSR з кешованими (`unstable_cache` + тег) даними, динамічні `searchParams` (фільтри в URL) |
 | `/models/[id]` | кешований SSR з тегами (`model:{id}`, `availability:{modelId}`) + локальна клієнтська інтерактивність (вибір інтервалу, розрахунок ціни) |
 | `/book` | динамічний SSR |
 | `/me/bookings` | динамічний SSR |
@@ -76,7 +76,7 @@ Node 24.15 · pnpm 12.29.0 · Next 16.5.2 · React 19.3.1 · NestJS 12.7 · driz
   - Тести в `apps/web/e2e` (нового пакета немає), конфіг `apps/web/playwright.config.ts`; проєкти `chromium-js` (Київ) і `chromium-no-js` (Варшава, `javaScriptEnabled: false`); один воркер, без ретраїв.
   - Пізнє повернення без підробки годинника: бронь на найближчу хвилину, тест чекає, доки час сервера (заголовок `Date` nginx) перейде за кінець.
   - ESLint для `apps/web/e2e/**`: заборонені `locator`, `getByText`, `getByTestId`, `filter({ hasText })`, `waitForTimeout`, `test.only`.
-  - `pnpm verify` перевіряє e2e-код (typecheck + lint), сам прогін — `pnpm e2e` (збірка образів — хвилини; історію проганяють покомітно).
+  - `pnpm verify` — склад рівно за ТЗ; e2e-код він перевіряє typecheck і lint, а сам прогін — `pnpm e2e` (потрібен compose-стек).
 
 ## Етап 10 — документація і фінальна перевірка
 - ADR: `0001-no-double-booking`, `0002-prices-and-time`, `0003-waitlist`, `0004-cache`.
