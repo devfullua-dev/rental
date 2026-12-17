@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FlowError, acceptOffer, cancelBooking, createBooking, declineOffer, expireOffer, joinWaitlist, offerReleased, schema } from "../src/index.ts";
+import { requestHash } from "../src/flows/bookings.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
+import { countLockWaiters } from "./lock-waiters.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
 
 let t: TestDb;
@@ -87,5 +89,33 @@ describe("лист очікування", () => {
     await offerReleased(ctxAt(t, "2026-06-21T06:01:00Z"), IDS.loc, IDS.kayak);
     const [offer] = await pendingOffers();
     expect(await slug(acceptOffer(ctxAt(t, "2026-06-21T06:05:00Z"), clientId(7), { offerId: offer!.id, idempotencyKey: ownKey }))).toBe("idempotency-conflict");
+  });
+});
+
+describe("регресія: паралельний повтор запису в чергу", () => {
+  it("той самий ключ, перший запит ще не зафіксовано — другий повертає той самий запис, а не already-on-waitlist", async () => {
+    const req = { ...bookingRequest("2026-06-20T07:00:00Z", "2026-06-21T07:00:00Z"), idempotencyKey: randomUUID() };
+    const [model] = await t.db.select().from(schema.models).where(eq(schema.models.id, IDS.kayak));
+    // Перший «запит»: рядок з тим самим ключем вставлено в незафіксованій транзакції.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const first = t.db.transaction(async (tx) => {
+      await tx.insert(schema.waitlistEntries).values({
+        id: randomUUID(), userId: clientId(9), locationId: IDS.loc, targetKind: "model", modelId: IDS.kayak, kitId: null, targetName: model!.name,
+        startsAt: new Date(req.interval.startsAt), endsAt: new Date(req.interval.endsAt), contactName: req.contact.name, contactPhone: req.contact.phone,
+        contactEmail: req.contact.email, status: "waiting", idempotencyKey: req.idempotencyKey, requestHash: requestHash(req), createdAt: new Date(NOW),
+      });
+      await gate;
+    });
+    // Другий запит не бачить рядка і чекає на унікальному індексі, доки перший не зафіксується.
+    const second = joinWaitlist(ctxAt(t, NOW), clientId(9), req);
+    const settled = second.then(() => true, () => true);
+    while (!(await Promise.race([settled, Promise.resolve(false)])) && (await countLockWaiters(t.db)) === 0) { /* чекаємо на блокування */ }
+    release();
+    await first;
+    const result = await second;
+    expect(result.replayed).toBe(true);
+    const rows = await t.db.select().from(schema.waitlistEntries).where(eq(schema.waitlistEntries.userId, clientId(9)));
+    expect(rows.map((r) => r.id)).toEqual([result.entry.id]);
   });
 });

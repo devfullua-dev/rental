@@ -7,7 +7,7 @@ import type { Tx } from "../client.ts";
 import { bookings, kitParts, unitHolds, waitlistEntries, waitlistOffers } from "../schema.ts";
 import { loadBooking, localTimes } from "./booking-dto.ts";
 import { requestHash, type FlowResult } from "./bookings.ts";
-import { type Effects, type FlowContext, type JoinWaitlistCommand, FlowError, availabilityTags, noEffects, pgCode, withConflictRetry } from "./context.ts";
+import { type Effects, type FlowContext, type JoinWaitlistCommand, FlowError, availabilityTags, noEffects, pgCode, pgConstraint, withConflictRetry } from "./context.ts";
 import { recordOutbox } from "./notifications.ts";
 import { loadOccupancy, loadUnits } from "./occupancy.ts";
 import { loadLocation, resolveTarget } from "./targets.ts";
@@ -41,7 +41,22 @@ export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWa
     return { entry: toEntryDto(earlier, target.location.timeZone), effects: noEffects(), replayed: true };
   }
   if (start.getTime() <= ctx.now.getTime()) throw new FlowError("booking-in-past");
-  return ctx.db.transaction(async (tx) => {
+  try {
+    return await insertEntry(ctx, userId, req, hash, target, start, end);
+  } catch (err) {
+    // Паралельний запит з тим самим ключем встиг першим: той самий результат, а не помилка.
+    if (pgConstraint(err) !== "waitlist_user_idempotency_uq") throw err;
+    const [winner] = await ctx.db.select().from(waitlistEntries).where(and(eq(waitlistEntries.userId, userId), eq(waitlistEntries.idempotencyKey, req.idempotencyKey)));
+    if (!winner) throw err;
+    if (winner.requestHash !== hash) throw new FlowError("idempotency-conflict");
+    return { entry: toEntryDto(winner, target.location.timeZone), effects: noEffects(), replayed: true };
+  }
+};
+
+const insertEntry = async (
+  ctx: FlowContext, userId: string, req: JoinWaitlistCommand, hash: string, target: Awaited<ReturnType<typeof resolveTarget>>, start: Date, end: Date,
+): Promise<{ entry: WaitlistEntry; effects: Effects; replayed: boolean }> =>
+  ctx.db.transaction(async (tx) => {
     const [existing] = await tx.select().from(waitlistEntries).where(and(eq(waitlistEntries.userId, userId), eq(waitlistEntries.idempotencyKey, req.idempotencyKey)));
     if (existing) {
       if (existing.requestHash !== hash) throw new FlowError("idempotency-conflict");
@@ -56,8 +71,9 @@ export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWa
     try {
       await tx.insert(waitlistEntries).values(row);
     } catch (err) {
-      // Частковий унікальний індекс: той самий клієнт уже в черзі на цей інтервал.
-      if (pgCode(err) === "23505") throw new FlowError("already-on-waitlist");
+      // Частковий унікальний індекс: той самий клієнт уже в черзі на цей інтервал (інший ключ).
+      // Порушення ключа ідемпотентності — паралельний повтор, його розбирає joinWaitlist.
+      if (pgCode(err) === "23505" && pgConstraint(err) !== "waitlist_user_idempotency_uq") throw new FlowError("already-on-waitlist");
       throw err;
     }
     const effects = noEffects();
@@ -65,7 +81,6 @@ export const joinWaitlist = async (ctx: FlowContext, userId: string, req: JoinWa
     effects.released.push(...target.parts.map((p) => ({ locationId: req.locationId, modelId: p.modelId })));
     return { entry: toEntryDto(row, target.location.timeZone), effects, replayed: false };
   });
-};
 
 /** Задача воркера: звільнилось місце моделі — пропозиція першому підходящому в черзі. */
 export const offerReleased = async (ctx: FlowContext, locationId: string, modelId: string): Promise<Effects> =>

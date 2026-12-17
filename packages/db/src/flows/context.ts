@@ -60,6 +60,12 @@ export const pgCode = (err: unknown): string | undefined => {
   return e?.cause?.code ?? e?.code;
 };
 
+/** Ім'я порушеного обмеження PostgreSQL (з помилки драйвера чи обгортки Drizzle). */
+export const pgConstraint = (err: unknown): string | undefined => {
+  const e = err as { constraint?: string; cause?: { constraint?: string } } | null;
+  return e?.cause?.constraint ?? e?.constraint;
+};
+
 export const isPgConflict = (err: unknown): boolean => ["23P01", "40001", "40P01"].includes(pgCode(err) ?? "");
 
 /** Повтор транзакції при конфлікті утримань чи серіалізації: інваріант перевіряє база в момент фіксації. */
