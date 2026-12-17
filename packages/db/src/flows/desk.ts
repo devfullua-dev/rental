@@ -3,7 +3,7 @@ import type { Booking, FineRequest, RepairResponse, ReturnResponse } from "@rent
 import { blockedUntil, conflictsAfterLateReturn, lateFee, settleDeposit } from "@rental/domain";
 import { and, eq, gt } from "drizzle-orm";
 import type { Tx } from "../client.ts";
-import { bookings, penalties, unitHolds, units } from "../schema.ts";
+import { bookings, penalties, tariffs, unitHolds, units } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
 import { type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
 import { recordOutbox } from "./notifications.ts";
@@ -14,6 +14,12 @@ export interface Staff {
   id: string;
   locationId: string;
 }
+
+const maintenanceOf = async (tx: Tx, modelId: string, locationId: string): Promise<number> => {
+  const [t] = await tx.select({ m: tariffs.maintenanceMinutes }).from(tariffs).where(and(eq(tariffs.modelId, modelId), eq(tariffs.locationId, locationId)));
+  if (!t) throw new FlowError("not-found");
+  return t.m;
+};
 
 const staffBooking = async (tx: Tx, staff: Staff, bookingId: string) => {
   const row = await loadBookingRow(tx, bookingId, true);
@@ -59,7 +65,8 @@ export const receiveBooking = async (ctx: FlowContext, staff: Staff, bookingId: 
 
       const holds = await tx.select().from(unitHolds).where(and(eq(unitHolds.bookingId, bookingId), eq(unitHolds.active, true)));
       for (const hold of holds) {
-        const maintenanceMinutes = (hold.blockedUntil.getTime() - row.endsAt.getTime()) / 60_000;
+        // Час обслуговування — з тарифу: межа утримання могла вже зсунутись через прострочення.
+        const maintenanceMinutes = await maintenanceOf(tx, hold.modelId, hold.locationId);
         const until = blockedUntil(ctx.now, maintenanceMinutes);
         if (until.getTime() > hold.blockedUntil.getTime()) {
           const unitHoldsRows = await tx.select().from(unitHolds).where(and(eq(unitHolds.unitId, hold.unitId), eq(unitHolds.active, true), gt(unitHolds.blockedUntil, hold.startsAt)));
@@ -130,5 +137,36 @@ export const sendToRepair = async (ctx: FlowContext, staff: Staff, unitId: strin
       effects.invalidate.push(...availabilityTags(unit.locationId, [unit.modelId]));
       await recordOutbox(tx, ctx, effects);
       return { unitId, inRepairSince: ctx.now.toISOString(), reassigned: result.reassigned, atRisk: result.atRisk, effects };
+    }),
+  );
+
+/**
+ * Пізнє повернення, що ще триває: одиниця зайнята щонайменше до «зараз + обслуговування».
+ * Якщо це зачіпає наступну бронь цієї одиниці — система одразу підміняє одиницю
+ * або ставить бронь «під загрозою». Повтор безпечний: рухається лише межа зайнятості.
+ */
+export const handleOverdue = async (ctx: FlowContext, bookingId: string): Promise<Effects> =>
+  withConflictRetry(3, () =>
+    ctx.db.transaction(async (tx) => {
+      const row = await loadBookingRow(tx, bookingId, true);
+      const effects = noEffects();
+      if (row.status !== "issued" || row.endsAt.getTime() >= ctx.now.getTime()) return effects;
+      const holds = await tx.select().from(unitHolds).where(and(eq(unitHolds.bookingId, bookingId), eq(unitHolds.active, true)));
+      for (const hold of holds) {
+        // Час обслуговування — з тарифу: межа утримання могла вже зсунутись через прострочення.
+        const maintenanceMinutes = await maintenanceOf(tx, hold.modelId, hold.locationId);
+        const until = blockedUntil(ctx.now, maintenanceMinutes);
+        if (until.getTime() <= hold.blockedUntil.getTime()) continue;
+        const rows = await tx.select().from(unitHolds).where(and(eq(unitHolds.unitId, hold.unitId), eq(unitHolds.active, true), gt(unitHolds.blockedUntil, hold.startsAt)));
+        const conflicts = conflictsAfterLateReturn({
+          unitId: hold.unitId, lateBookingId: bookingId, lateBookingStart: hold.startsAt, busyUntil: until,
+          occupancy: rows.map((h) => ({ unitId: h.unitId, bookingId: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil })),
+        });
+        const ids = new Set(conflicts.map((c) => c.bookingId));
+        await rehomeHolds(tx, rows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects);
+        await tx.update(unitHolds).set({ blockedUntil: until }).where(eq(unitHolds.id, hold.id));
+      }
+      await recordOutbox(tx, ctx, effects);
+      return effects;
     }),
   );

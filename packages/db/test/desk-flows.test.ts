@@ -1,6 +1,6 @@
 // Потоки пункту на справжньому PostgreSQL: ремонт, пізнє повернення, штрафи.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FlowError, confirmBooking, createBooking, fineBooking, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
+import { FlowError, confirmBooking, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
 
@@ -79,6 +79,33 @@ describe("регресія: комплект з кількома одиниця�
       expect(again.atRisk).toEqual([kit.booking.id]);
       const holds = (await tt.db.select().from(schema.unitHolds)).filter((h) => h.active && h.modelId === IDS.paddle);
       expect(holds.map((h) => h.unitId)).toEqual([IDS.p2]);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("прострочення, що триває (воркер)", () => {
+  it("одразу підміняє одиницю наступної броні; повтор не зсуває обслуговування; прийом рахує від тарифу", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 3 });
+      const late = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-06-02T07:00:00Z", "2026-06-03T07:00:00Z"));
+      await confirmBooking(ctxAt(tt, NOW), clientId(1), late.booking.id);
+      const next = await createBooking(ctxAt(tt, NOW), clientId(2), bookingRequest("2026-06-03T12:00:00Z", "2026-06-04T07:00:00Z"));
+      await issueBooking(ctxAt(tt, "2026-06-02T07:05:00Z"), staff, late.booking.id);
+      expect((await handleOverdue(ctxAt(tt, "2026-06-03T07:00:00Z"), late.booking.id)).notifications).toEqual([]);
+      // 09:30 + 3 год обслуговування = 12:30 > 12:00 — наступна бронь переходить на K-002.
+      const e1 = await handleOverdue(ctxAt(tt, "2026-06-03T09:30:00Z"), late.booking.id);
+      expect(e1.notifications.map((n) => n.kind)).toEqual(["booking-reassigned"]);
+      const e2 = await handleOverdue(ctxAt(tt, "2026-06-03T09:35:00Z"), late.booking.id);
+      expect(e2.notifications).toEqual([]);
+      const holdOf = async (id: string) => (await tt.db.select().from(schema.unitHolds)).find((h) => h.bookingId === id)!;
+      expect((await holdOf(late.booking.id)).blockedUntil).toEqual(new Date("2026-06-03T12:35:00Z"));
+      expect((await holdOf(next.booking.id)).unitId).toBe(IDS.k2);
+      await receiveBooking(ctxAt(tt, "2026-06-03T10:00:00Z"), staff, late.booking.id);
+      // Регресія: обслуговування береться з тарифу (3 год), а не з уже зсунутої межі.
+      expect((await holdOf(late.booking.id)).blockedUntil).toEqual(new Date("2026-06-03T13:00:00Z"));
     } finally {
       await tt.stop();
     }
