@@ -43,6 +43,13 @@ describe("сід", () => {
     expect(await dump(b.db)).toEqual(await dump(a.db));
   }, 240_000);
 
+  it("регресія: reset видаляє й outbox — недоставлені записи не переживають скидання", async () => {
+    const stale = { dedupeKey: "test:stale-outbox", payload: { userId: "00000000-0000-4000-8000-000000000000", kind: "booking-created" as const, bookingId: null, offerId: null, money: null }, requestId: "test", createdAt: ANCHOR };
+    await b.db.insert(schema.notificationOutbox).values(stale);
+    await runSeed(b.db, ANCHOR, "reset");
+    expect((await b.db.select().from(schema.notificationOutbox)).map((r) => r.dedupeKey)).not.toContain(stale.dedupeKey);
+  }, 240_000);
+
   it("if-empty не чіпає наявні дані", async () => {
     expect(await runSeed(a.db, new Date("2026-07-01T00:00:00Z"), "if-empty")).toBeNull();
     expect(await runSeed(a.db, ANCHOR, "skip")).toBeNull();

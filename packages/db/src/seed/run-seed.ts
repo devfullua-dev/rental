@@ -23,10 +23,10 @@ const rng = (seed: number) => () => {
 
 export const isSeeded = async (db: Db): Promise<boolean> => (await db.select({ id: s.locations.id }).from(s.locations).limit(1)).length > 0;
 
-/** Видалення всіх даних у порядку зовнішніх ключів (без сирого SQL). */
+/** Видалення всіх даних у порядку зовнішніх ключів (без сирого SQL), разом з outbox: інакше недоставлені записи посилаються на броні, яких уже немає. */
 export const resetData = async (db: Db): Promise<void> => {
   await db.transaction(async (tx) => {
-    for (const table of [s.notifications, s.unitHolds, s.penalties, s.waitlistOffers, s.waitlistEntries, s.bookings, s.sessions, s.kitParts, s.kits, s.tariffs, s.units, s.users, s.models, s.locations]) {
+    for (const table of [s.notificationOutbox, s.notifications, s.unitHolds, s.penalties, s.waitlistOffers, s.waitlistEntries, s.bookings, s.sessions, s.kitParts, s.kits, s.tariffs, s.units, s.users, s.models, s.locations]) {
       await tx.delete(table);
     }
   });
