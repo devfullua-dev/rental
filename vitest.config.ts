@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     projects: [...UNIT_PROJECTS, ...INTEGRATION].map((dir) => ({
       extends: true,
+      // NestJS потребує застарілих (legacy) декораторів; метадані типів не потрібні — DI через явні @Inject.
+      ...(dir.startsWith("apps/api") || dir.startsWith("apps/worker") ? { oxc: { decorator: { legacy: true } } } : {}),
       test: {
         name: dir,
         include: [`${dir}/{src,test}/**/*.test.ts`],
