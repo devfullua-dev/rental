@@ -125,4 +125,33 @@ describe("воркер зупинено, Redis очищено (FLUSHALL)", () =>
       await worker.stop();
     }
   });
+
+  it("регресія: збій одного запису не зупиняє звірку, у лозі — код помилки без параметрів запиту", async () => {
+    // Без моків: справжня помилка PostgreSQL на одному записі (тригер відмовляє в оновленні цієї броні).
+    now = new Date("2026-06-15T17:00:00Z");
+    const bad = (await createBooking(ctx("trace-bad"), OLENA, request("2026-10-01T07:00:00Z", "2026-10-02T07:00:00Z"))).booking;
+    const good = (await createBooking(ctx("trace-good"), TARAS, request("2026-10-05T07:00:00Z", "2026-10-06T07:00:00Z"))).booking;
+    // Тестовий тригер (сирий SQL поза потоками застосунку): id броні — у тілі функції, без параметрів.
+    await db.pool.query(`create function test_reject_booking() returns trigger language plpgsql as $$
+      begin if old.id = '${bad.id}' then raise exception 'test: rejected'; end if; return new; end $$`);
+    await db.pool.query("create trigger test_reject_booking before update on bookings for each row execute function test_reject_booking()");
+    now = new Date("2026-06-15T19:30:00Z");
+    const from = logs.length;
+    const worker = await startWorker();
+    try {
+      expect((await loadMyBookings(db.db, TARAS, now)).bookings.find((x) => x.id === good.id)!.status).toBe("cancelled");
+      expect((await loadMyBookings(db.db, OLENA, now)).bookings.find((x) => x.id === bad.id)!.status).toBe("created");
+      const failed = logs.slice(from).filter((l) => l.msg === "reconcile item failed");
+      expect(failed).toEqual([expect.objectContaining({ level: 50, kind: "auto-cancel", id: bad.id, err: expect.objectContaining({ pgCode: "P0001" }) })]);
+      for (const pii of ["Failed query", "olena@example.com", "+380671234567"]) expect(JSON.stringify(failed)).not.toContain(pii);
+
+      // Причину усунуто — наступна звірка доводить запис до кінцевого стану.
+      await db.pool.query("drop trigger test_reject_booking on bookings; drop function test_reject_booking()");
+      await worker.reconcile();
+      expect((await loadMyBookings(db.db, OLENA, now)).bookings.find((x) => x.id === bad.id)!.status).toBe("cancelled");
+    } finally {
+      await db.pool.query("drop trigger if exists test_reject_booking on bookings; drop function if exists test_reject_booking()");
+      await worker.stop();
+    }
+  });
 });
