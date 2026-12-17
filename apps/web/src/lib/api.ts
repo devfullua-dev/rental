@@ -1,0 +1,65 @@
+import "server-only";
+// Клієнт API для Server Components і Server Actions. Типи й валідація — лише з contracts.
+// requestId із запиту до web передається в API; cookie сесії — теж.
+import { ProblemDetails, REQUEST_ID_HEADER, type RouteDef, SESSION_COOKIE } from "@rental/contracts";
+import { cookies, headers } from "next/headers";
+import type { z } from "zod";
+import { webConfig } from "./config.ts";
+
+type Infer<T> = T extends z.ZodType ? z.input<T> : undefined;
+type Output<R extends RouteDef> = R["response"] extends z.ZodType ? z.infer<R["response"]> : null;
+
+export interface ApiInput<R extends RouteDef> {
+  params?: Infer<R["params"]>;
+  query?: Infer<R["query"]>;
+  body?: Infer<R["body"]>;
+}
+
+export type ApiResult<T> =
+  | { ok: true; data: T; setCookie: string[] }
+  | { ok: false; problem: ProblemDetails };
+
+const buildUrl = <R extends RouteDef>(route: R, input: ApiInput<R>): string => {
+  const params = (input.params ?? {}) as Record<string, string>;
+  const path = route.path.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(params[name] ?? ""));
+  const query = new URLSearchParams();
+  for (const [k, v] of Object.entries((input.query ?? {}) as Record<string, unknown>)) if (v !== undefined && v !== "") query.set(k, String(v));
+  const qs = query.toString();
+  return `${webConfig().API_URL}${path}${qs ? `?${qs}` : ""}`;
+};
+
+const call = async <R extends RouteDef>(route: R, input: ApiInput<R>, extraHeaders: Record<string, string>): Promise<ApiResult<Output<R>>> => {
+  const res = await fetch(buildUrl(route, input), {
+    method: route.method.toUpperCase(),
+    headers: { accept: "application/json", ...(input.body !== undefined && { "content-type": "application/json" }), ...extraHeaders },
+    ...(input.body !== undefined && { body: JSON.stringify(input.body) }),
+    cache: "no-store",
+  });
+  const text = await res.text();
+  const json: unknown = text ? JSON.parse(text) : null;
+  if (!res.ok) return { ok: false, problem: ProblemDetails.parse(json) };
+  return { ok: true, data: (route.response ? route.response.parse(json) : null) as Output<R>, setCookie: res.headers.getSetCookie() };
+};
+
+/** Запит від імені користувача: cookie сесії й requestId поточного запиту. */
+export const api = async <R extends RouteDef>(route: R, input: ApiInput<R> = {}): Promise<ApiResult<Output<R>>> => {
+  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  const requestId = headerStore.get(REQUEST_ID_HEADER);
+  return call(route, input, {
+    ...(token && { cookie: `${SESSION_COOKIE}=${encodeURIComponent(token)}` }),
+    ...(requestId && { [REQUEST_ID_HEADER]: requestId }),
+  });
+};
+
+/** Публічний запит без даних користувача — для кешованих ("use cache") функцій. Результат серіалізовний. */
+export const publicApiResult = async <R extends RouteDef>(route: R, input: ApiInput<R> = {}): Promise<{ ok: true; data: Output<R> } | { ok: false; status: number }> => {
+  const r = await call(route, input, { [REQUEST_ID_HEADER]: "web-cache" });
+  return r.ok ? { ok: true, data: r.data } : { ok: false, status: r.problem.status };
+};
+
+export const publicApi = async <R extends RouteDef>(route: R, input: ApiInput<R> = {}): Promise<Output<R>> => {
+  const r = await publicApiResult(route, input);
+  if (!r.ok) throw new Error(`API ${route.path}: ${r.status}`);
+  return r.data;
+};
