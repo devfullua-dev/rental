@@ -6,7 +6,7 @@ import { refresh, updateTag } from "next/cache";
 import { type ActionState, invalidState, problemState, successState } from "../lib/action-state.ts";
 import { api } from "../lib/api.ts";
 import { fieldErrorMap, formToObject, formValues } from "../lib/form-data.ts";
-import { availabilityTag, bookingTags, catalogTag } from "../lib/tags.ts";
+import { availabilityTag, bookingTags, catalogTag, modelTag } from "../lib/tags.ts";
 
 export async function issueAction(_prev: ActionState<Booking>, fd: FormData): Promise<ActionState<Booking>> {
   const values = formValues(fd);
@@ -51,6 +51,8 @@ export async function repairAction(_prev: ActionState<RepairResponse>, fd: FormD
   if (!r.ok) return problemState(r.problem, values);
   updateTag(catalogTag);
   updateTag(availabilityTag(r.data.modelId, r.data.locationId));
+  // Кількість справних одиниць моделі змінилась.
+  updateTag(modelTag(r.data.modelId));
   refresh();
   return successState(r.data, values);
 }

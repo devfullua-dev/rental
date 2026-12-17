@@ -2,7 +2,7 @@
 import type { AvailabilityResponse, CatalogQuery, CatalogResponse, KitSummary, Location, ModelDetail, Quote } from "@rental/contracts";
 import { AVAILABILITY_DAYS } from "@rental/contracts";
 import { type Occupancy, type UnitInfo, addLocalDaysToDate, blockedUntil, countFree, dayAvailability, localCalendar, priceFrom, quote, startOfLocalDate } from "@rental/domain";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../client.ts";
 import { FlowError, type QuoteCommand } from "../flows/context.ts";
 import { loadOccupancy, loadUnits } from "../flows/occupancy.ts";
@@ -19,7 +19,8 @@ export interface CatalogBase {
 export const loadCatalogBase = async (db: Db): Promise<CatalogBase> => {
   const locs = await db.select().from(locations).orderBy(asc(locations.name));
   const rows = await db.select({ model: models, tariff: tariffs }).from(models).innerJoin(tariffs, eq(tariffs.modelId, models.id)).orderBy(asc(models.name));
-  const unitRows = await db.select({ modelId: units.modelId, locationId: units.locationId }).from(units);
+  // Одиниці в ремонті не рахуються: з ремонту вони не повертаються (регресія: «всього» показувало й зламані).
+  const unitRows = await db.select({ modelId: units.modelId, locationId: units.locationId }).from(units).where(isNull(units.inRepairSince));
   const kitRows = await db.select().from(kits).orderBy(asc(kits.name));
   const partRows = await db.select({ part: kitParts, name: models.name }).from(kitParts).innerJoin(models, eq(models.id, kitParts.modelId));
   const locById = new Map(locs.map((l) => [l.id, l]));
@@ -70,7 +71,7 @@ export const loadModelDetail = async (db: Db, id: string): Promise<ModelDetail> 
   const [model] = await db.select().from(models).where(eq(models.id, id));
   if (!model) throw new FlowError("not-found");
   const rows = await db.select({ tariff: tariffs, location: locations }).from(tariffs).innerJoin(locations, eq(locations.id, tariffs.locationId)).where(eq(tariffs.modelId, id)).orderBy(asc(locations.name));
-  const unitRows = await db.select({ locationId: units.locationId }).from(units).where(eq(units.modelId, id));
+  const unitRows = await db.select({ locationId: units.locationId }).from(units).where(and(eq(units.modelId, id), isNull(units.inRepairSince)));
   return {
     id: model.id, name: model.name, category: model.category, description: model.description,
     offers: rows.map(({ tariff: { modelId: _m, locationId: _l, ...tariff }, location }) => ({

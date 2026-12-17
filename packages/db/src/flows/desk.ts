@@ -5,7 +5,7 @@ import { and, eq, gt } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { bookings, penalties, tariffs, unitHolds, units } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
-import { type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
+import { type Effects, type FlowContext, FlowError, apiCatalogTags, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
 import { recordOutbox } from "./notifications.ts";
 import { holdOwner } from "./occupancy.ts";
 import { rehomeHolds } from "./rehome.ts";
@@ -79,7 +79,7 @@ export const receiveBooking = async (ctx: FlowContext, staff: Staff, bookingId: 
             occupancy: unitHoldsRows.map((h) => ({ unitId: h.unitId, bookingId: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil })),
           });
           const ids = new Set(conflicts.map((c) => c.bookingId));
-          await rehomeHolds(tx, unitHoldsRows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects);
+          await rehomeHolds(tx, unitHoldsRows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects, ctx.now);
         }
         // Повернули ще до початку броні з обслуговуванням: одиниця вільна, утримання знімається
         // (інакше [початок, межа) порожній і порушує unit_holds_period_chk — регресія, 500 при прийомі).
@@ -141,8 +141,8 @@ export const sendToRepair = async (ctx: FlowContext, staff: Staff, unitId: strin
       // Видана одиниця фізично в клієнта — її бронь не переносимо. Пропозиції листа очікування переносяться.
       const movable = holds.filter((h, i) => h.offerId !== null || statuses[i] === "created" || statuses[i] === "confirmed");
       const effects = noEffects();
-      const result = await rehomeHolds(tx, movable, [unitId], effects);
-      effects.invalidate.push(...availabilityTags(unit.locationId, [unit.modelId]));
+      const result = await rehomeHolds(tx, movable, [unitId], effects, ctx.now);
+      effects.invalidate.push(...availabilityTags(unit.locationId, [unit.modelId]), ...apiCatalogTags(unit.modelId));
       await recordOutbox(tx, ctx, effects);
       return { unitId, modelId: unit.modelId, locationId: unit.locationId, inRepairSince: ctx.now.toISOString(), reassigned: result.reassigned, atRisk: result.atRisk, effects };
     }),
@@ -171,7 +171,7 @@ export const handleOverdue = async (ctx: FlowContext, bookingId: string): Promis
           occupancy: rows.map((h) => ({ unitId: h.unitId, bookingId: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil })),
         });
         const ids = new Set(conflicts.map((c) => c.bookingId));
-        await rehomeHolds(tx, rows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects);
+        await rehomeHolds(tx, rows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects, ctx.now);
         await tx.update(unitHolds).set({ blockedUntil: until }).where(eq(unitHolds.id, hold.id));
       }
       await recordOutbox(tx, ctx, effects);

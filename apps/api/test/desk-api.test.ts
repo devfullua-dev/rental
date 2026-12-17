@@ -74,3 +74,21 @@ describe("лист очікування через HTTP", () => {
     expect((await maria.get("/notifications")).status).toBe(200);
   });
 });
+
+describe("регресія: ремонт і кількість одиниць у каталозі", () => {
+  it("«всього» не рахує одиницю в ремонті, і кеш api скидається одразу", async () => {
+    h.clock.set("2026-06-15T10:00:00Z");
+    const staff = client(h);
+    await staff.login(KYIV_STAFF);
+    const schedule = await staff.get("/desk/schedule?from=2026-06-15&days=1");
+    const tent = (schedule.body!.units as { unitId: string; modelId: string; inventoryNumber: string }[]).find((u) => u.inventoryNumber === "KV-TENT2-01")!;
+    const totalOf = async () => {
+      const m = await client(h).get(`/models/${tent.modelId}`);
+      return (m.body!.offers as { location: { id: string }; totalUnits: number }[]).find((o) => o.location.id === KYIV)!.totalUnits;
+    };
+    // Перший запит кладе модель у кеш Redis api.
+    expect(await totalOf()).toBe(2);
+    expect((await staff.post("/desk/repairs", { unitId: tent.unitId })).status).toBe(200);
+    expect(await totalOf()).toBe(1);
+  });
+});

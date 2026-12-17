@@ -21,6 +21,7 @@ export const rehomeHolds = async (
   holds: readonly HoldRow[],
   excludeUnitIds: readonly string[],
   effects: Effects,
+  now: Date,
 ): Promise<RehomeResult> => {
   const movingHolds = holds.filter((h) => h.bookingId !== null || h.offerId !== null);
   if (movingHolds.length === 0) return { reassigned: [], atRisk: [] };
@@ -61,7 +62,10 @@ export const rehomeHolds = async (
     if (hold.bookingId === null) continue;
     const bookingId = hold.bookingId;
     effects.notifications.push({
-      dedupeKey: `booking-reassigned:${hold.id}:${r.toUnitId}`, userId: userOf.get(bookingId)!, kind: "booking-reassigned",
+      // Ключ — конкретний перенос (звідки, куди, коли): утримання може повернутись на ту саму одиницю пізніше,
+      // і це нове сповіщення (регресія: ключ «утримання:одиниця» повторювався, друге сповіщення губилось).
+      // Повтор тієї самої транзакції відкочує й outbox, тож час у ключі дублів не створює.
+      dedupeKey: `booking-reassigned:${hold.id}:${hold.unitId}>${r.toUnitId}:${now.toISOString()}`, userId: userOf.get(bookingId)!, kind: "booking-reassigned",
       bookingId, offerId: null, money: null,
     });
   }

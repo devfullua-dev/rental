@@ -218,3 +218,35 @@ describe("регресія: вичерпані повтори конфлікту
     expect((err as FlowError).slug).toBe(expected);
   });
 });
+
+describe("регресія: штрафи й ключі сповіщень", () => {
+  it("два одночасні штрафи з тим самим ключем — один запис; інша сума з тим самим ключем — конфлікт", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 1 });
+      const b = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-06-02T07:00:00Z", "2026-06-03T07:00:00Z"));
+      await confirmBooking(ctxAt(tt, NOW), clientId(1), b.booking.id);
+      await issueBooking(ctxAt(tt, "2026-06-02T07:05:00Z"), staff, b.booking.id);
+      const fine = { idempotencyKey: IDS.kit, bookingId: b.booking.id, kind: "damage" as const, amountMinor: 5_000 };
+      const results = await Promise.allSettled([1, 2, 3, 4, 5].map(() => fineBooking(ctxAt(tt, "2026-06-02T08:00:00Z"), staff, fine)));
+      expect(results.every((r) => r.status === "fulfilled")).toBe(true);
+      expect(await tt.db.select().from(schema.penalties)).toHaveLength(1);
+      expect(await slug(fineBooking(ctxAt(tt, "2026-06-02T08:01:00Z"), staff, { ...fine, amountMinor: 6_000 }))).toBe("idempotency-conflict");
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+
+  it("ключ сповіщення про переназначення — конкретний перенос: звідки, куди й коли", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 1 });
+      const b = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-07-01T07:00:00Z", "2026-07-02T07:00:00Z"));
+      const repair = await sendToRepair(ctxAt(tt, "2026-06-15T08:00:00Z"), staff, IDS.k1);
+      const [hold] = (await tt.db.select().from(schema.unitHolds)).filter((h) => h.bookingId === b.booking.id);
+      expect(repair.effects.notifications.map((n) => n.dedupeKey)).toEqual([`booking-reassigned:${hold!.id}:${IDS.k1}>${IDS.k2}:2026-06-15T08:00:00.000Z`]);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});

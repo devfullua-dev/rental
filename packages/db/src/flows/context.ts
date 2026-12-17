@@ -50,6 +50,10 @@ export const availabilityTags = (locationId: string, modelIds: readonly string[]
   ...modelIds.map((m) => `availability:${m}:${locationId}`),
 ];
 
+/** Теги кешу api (база каталогу й модель): їх змінює лише ремонт — кількість справних одиниць. */
+export const API_CACHE_TAG = /^(catalog-base|model:)/;
+export const apiCatalogTags = (modelId: string): string[] => ["catalog-base", `model:${modelId}`];
+
 /** Код помилки PostgreSQL (drizzle загортає помилку pg у cause). */
 export const pgCode = (err: unknown): string | undefined => {
   const e = err as { code?: string; cause?: { code?: string } } | null;
