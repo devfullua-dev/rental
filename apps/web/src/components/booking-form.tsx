@@ -3,11 +3,13 @@
 // Без JavaScript — звичайні POST-форми Server Actions; з JavaScript — без перезавантаження й з миттєвою перевіркою.
 import { type BookingTarget, CreateBookingRequest } from "@rental/contracts";
 import { useActionState } from "react";
-import { confirmBookingAction, createBookingAction, joinWaitlistAction } from "../actions/booking-actions.ts";
+import { createBookingAction, joinWaitlistAction } from "../actions/booking-actions.ts";
+import { ConfirmForm } from "./my-booking-actions.tsx";
 import { idleState } from "../lib/action-state.ts";
 import { formatLocal } from "../lib/format.ts";
 import { t } from "../lib/i18n.ts";
 import { HiddenField, SelectField, TextField } from "./field.tsx";
+import { withoutWaitlistKey } from "../lib/form-data.ts";
 import { FormStatus } from "./form-status.tsx";
 import { QuoteView } from "./quote-view.tsx";
 import { useInstantValidation } from "./use-instant-validation.ts";
@@ -17,24 +19,18 @@ interface Props {
   locations: { id: string; name: string }[];
   defaults: { locationId: string; start?: string | undefined; end?: string | undefined; name?: string | undefined };
   idempotencyKey: string;
+  waitlistKey: string;
   modelNames: Record<string, string>;
 }
 
-const ConfirmForm = ({ bookingId }: { bookingId: string }) => {
-  const [state, action, pending] = useActionState(confirmBookingAction, idleState());
-  return (
-    <form action={action}>
-      <HiddenField name="bookingId" value={bookingId} />
-      <button type="submit" disabled={pending}>{t("book.confirm")}</button>
-      <FormStatus problem={state.problem} />
-    </form>
-  );
-};
+const INTERVAL_FIELDS = ["locationId", "interval.startsAt", "interval.endsAt"] as const;
 
-export const BookingForm = ({ target, locations, defaults, idempotencyKey, modelNames }: Props) => {
+export const BookingForm = ({ target, locations, defaults, idempotencyKey, waitlistKey, modelNames }: Props) => {
   const [state, action, pending] = useActionState(createBookingAction, idleState());
   const [waitState, waitAction, waitPending] = useActionState(joinWaitlistAction, idleState());
-  const { clientErrors, onChange } = useInstantValidation(CreateBookingRequest);
+  const { clientErrors, onChange } = useInstantValidation(CreateBookingRequest, withoutWaitlistKey);
+  // «Ви в черзі» — лише для того інтервалу, на який записались; для іншого кнопка черги знову доступна.
+  const joined = waitState.data !== null && INTERVAL_FIELDS.every((k) => waitState.values[k] === state.values[k]);
   const errors = { ...state.fieldErrors, ...waitState.fieldErrors, ...clientErrors };
   const v = { ...state.values, ...waitState.values };
   const targetFields = target.kind === "model" ? { "target.kind": "model", "target.modelId": target.modelId } : { "target.kind": "kit", "target.kitId": target.kitId };
@@ -59,6 +55,7 @@ export const BookingForm = ({ target, locations, defaults, idempotencyKey, model
   return (
     <form action={action} onChange={onChange} noValidate>
       <HiddenField name="idempotencyKey" value={idempotencyKey} />
+      <HiddenField name="waitlistKey" value={waitState.values.waitlistKey ?? waitlistKey} />
       {Object.entries(targetFields).map(([name, value]) => <HiddenField key={name} name={name} value={value} />)}
       <SelectField form="book" name="locationId" label={t("quote.location")} defaultValue={v.locationId ?? defaults.locationId} error={errors.locationId}
         options={locations.map((l) => ({ value: l.id, label: l.name }))} />
@@ -72,11 +69,11 @@ export const BookingForm = ({ target, locations, defaults, idempotencyKey, model
       </fieldset>
       <button type="submit" disabled={pending}>{t("book.submit")}</button>
       <FormStatus problem={state.problem} missing={state.missing} modelNames={modelNames} />
-      {state.problem === "unit-unavailable" && !waitState.data ? (
+      {state.problem === "unit-unavailable" && !joined ? (
         <button type="submit" formAction={waitAction} disabled={waitPending}>{t("book.waitlist")}</button>
       ) : null}
       <FormStatus problem={waitState.problem} />
-      {waitState.data ? <p className="success" role="status">{t("book.waitlistJoined")}</p> : null}
+      {joined ? <p className="success" role="status">{t("book.waitlistJoined")}</p> : null}
     </form>
   );
 };

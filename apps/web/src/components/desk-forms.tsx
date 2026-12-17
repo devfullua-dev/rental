@@ -51,7 +51,7 @@ export const FineForm = ({ bookings, currency, idempotencyKey }: { bookings: { i
   const errors = { ...state.fieldErrors, ...clientErrors };
   return (
     <form action={action} onChange={onChange} noValidate>
-      <HiddenField name="idempotencyKey" value={idempotencyKey} />
+      <HiddenField name="idempotencyKey" value={state.values.idempotencyKey ?? idempotencyKey} />
       <SelectField form="fine" name="bookingId" label={t("desk.fineBooking")} defaultValue={state.values.bookingId} error={errors.bookingId}
         options={bookings.map((b) => ({ value: b.id, label: b.label }))} />
       <SelectField form="fine" name="kind" label={t("desk.fineKind")} defaultValue={state.values.kind} error={errors.kind}

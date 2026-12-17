@@ -48,6 +48,7 @@ const Book = async ({ searchParams }: { searchParams: SearchParams }) => {
         defaults={{ locationId: locations.find((l) => l.id === wanted)?.id ?? locations[0]!.id, start: local(one(sp.start)), end: local(one(sp.end)), name: user.name }}
         // Ключ ідемпотентності на кожне відкриття форми: повторне надсилання не створить дубля.
         idempotencyKey={randomUUID()}
+        waitlistKey={randomUUID()}
         modelNames={modelNames}
       />
     </>

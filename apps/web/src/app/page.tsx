@@ -1,11 +1,12 @@
 // Каталог: кешований SSR (дані без дат — "use cache" з тегом) + динамічні searchParams (фільтри в URL).
-import { CatalogQuery, Category, type CatalogResponse, ROUTES } from "@rental/contracts";
+import { Category, type CatalogResponse, ROUTES } from "@rental/contracts";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SelectField, TextField } from "../components/field.tsx";
 import { api } from "../lib/api.ts";
 import { cachedCatalog } from "../lib/catalog-data.ts";
-import { type FieldErrorMap, fieldErrorMap } from "../lib/form-data.ts";
+import { validFilters } from "../lib/catalog-filters.ts";
+import type { FieldErrorMap } from "../lib/form-data.ts";
 import { formatMoney } from "../lib/format.ts";
 import { t } from "../lib/i18n.ts";
 
@@ -31,16 +32,16 @@ const Filters = ({ data, values, errors }: { data: CatalogResponse; values: Reco
 
 const Catalog = async ({ searchParams }: { searchParams: SearchParams }) => {
   const values = pickFilters(await searchParams);
-  const parsed = CatalogQuery.safeParse(values);
-  const query = parsed.success ? parsed.data : {};
-  const errors = parsed.success ? {} : fieldErrorMap(parsed.error);
+  const { query, errors } = validFilters(values);
   const base = await cachedCatalog(query.locationId, query.category);
   // Доступність на дати — наживо (без кешу): ключі з датами мали б високу кардинальність.
   const live = query.from && query.to ? await api(ROUTES.catalog, { query }) : null;
   const free = new Map(live?.ok ? live.data.items.map((i) => [`${i.modelId}:${i.location.id}`, i.freeUnits]) : []);
+  const liveFailed = live !== null && !live.ok;
   return (
     <>
       <Filters data={base} values={values} errors={errors} />
+      {liveFailed ? <p role="alert">{t("catalog.availabilityFailed")}</p> : null}
       {base.items.length === 0 ? <p>{t("catalog.empty")}</p> : null}
       <ul className="cards">
         {base.items.map((item) => {
@@ -53,7 +54,9 @@ const Catalog = async ({ searchParams }: { searchParams: SearchParams }) => {
               <p>{`${item.location.name} · ${t(`categories.${item.category}`)}`}</p>
               <p>{t("catalog.priceFrom", { price: formatMoney(item.priceFrom.amountMinor, item.priceFrom.currency) })}</p>
               <p>
-                {freeUnits === undefined || freeUnits === null
+                {liveFailed
+                  ? null
+                  : freeUnits === undefined || freeUnits === null
                   ? t("catalog.pickDates")
                   : freeUnits > 0
                     ? t("catalog.free", { free: freeUnits, total: item.totalUnits })

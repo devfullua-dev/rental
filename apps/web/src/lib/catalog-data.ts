@@ -19,8 +19,11 @@ export const cachedModel = async (id: string) => {
   cacheTag(modelTag(id));
   cacheLife({ stale: 60, revalidate: 300, expire: 3_600 });
   const r = await publicApiResult(ROUTES.getModel, { params: { id } });
-  // Невідома модель — null (сторінка 404), а не виняток, бо помилки не перетинають межу кешу.
-  return r.ok ? r.data : null;
+  // Лише справжній 404 кешується як «немає моделі». Збій API — виняток: він не потрапляє в кеш,
+  // і сторінка показує помилку з повтором замість закешованого «не знайдено».
+  if (r.ok) return r.data;
+  if (r.status === 404) return null;
+  throw new Error(`API model: ${r.status}`);
 };
 
 /** Календар на 60 днів від «сьогодні» в поясі пункту (визначає API за своїм годинником). */

@@ -1,8 +1,22 @@
 {
   "app": {
     "title": "Прокат туристичного спорядження",
-    "nav": { "catalog": "Каталог", "myBookings": "Мої броні", "notifications": "Сповіщення", "desk": "Пункт", "main": "Головне меню" },
-    "login": { "label": "Увійти як", "submit": "Увійти", "logout": "Вийти", "signedInAs": "Ви увійшли як {name}", "guest": "Ви не увійшли", "client": "клієнт", "staff": "співробітник" },
+    "nav": {
+      "catalog": "Каталог",
+      "myBookings": "Мої броні",
+      "notifications": "Сповіщення",
+      "desk": "Пункт",
+      "main": "Головне меню"
+    },
+    "login": {
+      "label": "Увійти як",
+      "submit": "Увійти",
+      "logout": "Вийти",
+      "signedInAs": "Ви увійшли як {name}",
+      "guest": "Ви не увійшли",
+      "client": "клієнт",
+      "staff": "співробітник"
+    },
     "loading": "Завантаження…",
     "notFound": "Сторінку не знайдено",
     "error": "Щось пішло не так. Спробуйте ще раз.",
@@ -30,9 +44,16 @@
     "kits": "Комплекти",
     "kitDiscount": "знижка {percent}%",
     "bookKit": "Забронювати комплект",
-    "details": "Детальніше"
+    "details": "Детальніше",
+    "availabilityFailed": "Не вдалося отримати доступність на ці дати. Спробуйте ще раз."
   },
-  "categories": { "tents": "Намети", "boats": "Човни й дошки", "bikes": "Велосипеди", "camping": "Кемпінг", "water-safety": "Весла й безпека на воді" },
+  "categories": {
+    "tents": "Намети",
+    "boats": "Човни й дошки",
+    "bikes": "Велосипеди",
+    "camping": "Кемпінг",
+    "water-safety": "Весла й безпека на воді"
+  },
   "model": {
     "tariff": "Тариф у пункті {location}",
     "day1": "1 доба",
@@ -61,7 +82,11 @@
     "discount": "Знижка комплекту: {percent}%",
     "total": "До сплати: {price}",
     "deposit": "Застава: {price}",
-    "tier": { "day1": "1 доба", "days2to6": "2–6 діб", "days7plus": "7+ діб" }
+    "tier": {
+      "day1": "1 доба",
+      "days2to6": "2–6 діб",
+      "days7plus": "7+ діб"
+    }
   },
   "book": {
     "title": "Оформлення броні",
@@ -103,8 +128,20 @@
     "accept": "Забронювати",
     "decline": "Відмовитись"
   },
-  "status": { "created": "Створена", "confirmed": "Підтверджена", "issued": "Видана", "returned": "Повернена", "cancelled": "Відмінена", "no-show": "Не прийшов" },
-  "penaltyKinds": { "late-return": "пізнє повернення", "damage": "пошкодження", "loss": "втрата", "cleaning": "чистка" },
+  "status": {
+    "created": "Створена",
+    "confirmed": "Підтверджена",
+    "issued": "Видана",
+    "returned": "Повернена",
+    "cancelled": "Відмінена",
+    "no-show": "Не прийшов"
+  },
+  "penaltyKinds": {
+    "late-return": "пізнє повернення",
+    "damage": "пошкодження",
+    "loss": "втрата",
+    "cleaning": "чистка"
+  },
   "desk": {
     "title": "Пункт: {date}",
     "issues": "Видачі на сьогодні",
@@ -131,7 +168,8 @@
     "free": "вільна",
     "settlement": "Застава {held}, штрафи {penalties}, повернути {refund}, доплатити {outstanding}",
     "repairDone": "Переназначено: {reassigned}; під загрозою: {atRisk}",
-    "done": "Готово"
+    "done": "Готово",
+    "noFineable": "Немає броней, за які можна виписати штраф"
   },
   "notifications": {
     "title": "Сповіщення",
@@ -175,5 +213,8 @@
     "service-unavailable": "Сервіс тимчасово недоступний",
     "internal": "Внутрішня помилка — спробуйте пізніше"
   },
-  "currency": { "UAH": "грн", "PLN": "zł" }
+  "currency": {
+    "UAH": "грн",
+    "PLN": "zł"
+  }
 }

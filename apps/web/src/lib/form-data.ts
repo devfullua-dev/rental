@@ -27,3 +27,6 @@ export type FieldErrorMap = Record<string, FieldErrorCode>;
 
 export const fieldErrorMap = (error: z.ZodError): FieldErrorMap =>
   Object.fromEntries(toFieldErrors(error).map((e) => [e.path, e.code]));
+
+/** Форма броні несе й ключ запису в чергу; схема броні (strict) його не приймає. */
+export const withoutWaitlistKey = ({ waitlistKey: _w, ...rest }: Record<string, unknown>): Record<string, unknown> => rest;

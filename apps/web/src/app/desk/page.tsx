@@ -58,7 +58,7 @@ const Desk = async ({ searchParams }: { searchParams: SearchParams }) => {
   const parsed = ScheduleQuery.safeParse(raw);
   const errors = parsed.success ? {} : fieldErrorMap(parsed.error);
   const schedule = await api(ROUTES.schedule, { query: parsed.success ? parsed.data : { from: today.data.date, days: 7 } });
-  const { issues, returns } = today.data;
+  const { issues, returns, fineable } = today.data;
   return (
     <>
       <h1>{t("desk.title", { date: formatDate(today.data.date) })}</h1>
@@ -76,13 +76,15 @@ const Desk = async ({ searchParams }: { searchParams: SearchParams }) => {
           {returns.map((b) => <li key={b.id}>{label(b)}<ReceiveForm bookingId={b.id} label={b.targetName} /></li>)}
         </ul>
       </section>
-      {returns[0] ? (
-        // Штраф виписується за видану бронь; валюта — валюта пункту цієї броні.
-        <section>
-          <h2>{t("desk.fineTitle")}</h2>
-          <FineForm bookings={returns.map((b) => ({ id: b.id, label: label(b) }))} currency={t(`currency.${returns[0].quote.currency}`)} idempotencyKey={randomUUID()} />
-        </section>
-      ) : null}
+      <section>
+        <h2>{t("desk.fineTitle")}</h2>
+        {fineable[0] ? (
+          // Видані броні й повернені сьогодні; валюта — валюта пункту.
+          <FineForm bookings={fineable.map((b) => ({ id: b.id, label: `${t(`status.${b.status}`)} · ${label(b)}` }))} currency={t(`currency.${fineable[0].quote.currency}`)} idempotencyKey={randomUUID()} />
+        ) : (
+          <p>{t("desk.noFineable")}</p>
+        )}
+      </section>
       {schedule.ok ? (
         <section>
           <h2>{t("desk.repairTitle")}</h2>

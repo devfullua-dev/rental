@@ -5,18 +5,22 @@ import {
   type Booking, BookingActionRequest, CreateBookingRequest, JoinWaitlistRequest, OfferDecisionRequest, type Quote, QuoteRequest, ROUTES,
   type WaitlistEntry,
 } from "@rental/contracts";
+import { randomUUID } from "node:crypto";
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { type ActionState, invalidState, problemState, successState } from "../lib/action-state.ts";
 import { api } from "../lib/api.ts";
 import { cachedCatalog } from "../lib/catalog-data.ts";
-import { fieldErrorMap, formToObject, formValues } from "../lib/form-data.ts";
+import { fieldErrorMap, formToObject, formValues, withoutWaitlistKey } from "../lib/form-data.ts";
 import { availabilityTag, bookingTags, catalogTag } from "../lib/tags.ts";
 
-const parse = <S extends z.ZodType>(schema: S, fd: FormData) => {
+/** Форма броні несе два ключі: idempotencyKey (бронь) і waitlistKey (запис у чергу). */
+const asWaitlistRequest = ({ waitlistKey, idempotencyKey: _i, ...rest }: Record<string, unknown>) => ({ ...rest, idempotencyKey: waitlistKey });
+
+const parse = <S extends z.ZodType>(schema: S, fd: FormData, prepare: (raw: Record<string, unknown>) => unknown = withoutWaitlistKey) => {
   const values = formValues(fd);
-  const parsed = schema.safeParse(formToObject(fd));
+  const parsed = schema.safeParse(prepare(formToObject(fd)));
   return { values, parsed };
 };
 
@@ -48,10 +52,12 @@ export async function createBookingAction(_prev: ActionState<Booking>, fd: FormD
 }
 
 export async function joinWaitlistAction(_prev: ActionState<WaitlistEntry>, fd: FormData): Promise<ActionState<WaitlistEntry>> {
-  const { values, parsed } = parse(JoinWaitlistRequest, fd);
+  const { values, parsed } = parse(JoinWaitlistRequest, fd, asWaitlistRequest);
   if (!parsed.success) return invalidState(fieldErrorMap(parsed.error), values);
   const r = await api(ROUTES.joinWaitlist, { body: parsed.data });
-  return r.ok ? successState(r.data.entry, values) : problemState(r.problem, values);
+  if (!r.ok) return problemState(r.problem, values);
+  // Новий ключ: запис у чергу на інший інтервал з тієї ж форми — окремий запит, а не конфлікт.
+  return successState(r.data.entry, { ...values, waitlistKey: randomUUID() });
 }
 
 export async function confirmBookingAction(_prev: ActionState, fd: FormData): Promise<ActionState> {

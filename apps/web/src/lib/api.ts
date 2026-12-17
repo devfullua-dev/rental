@@ -1,7 +1,7 @@
 import "server-only";
 // Клієнт API для Server Components і Server Actions. Типи й валідація — лише з contracts.
 // requestId із запиту до web передається в API; cookie сесії — теж.
-import { ProblemDetails, REQUEST_ID_HEADER, type RouteDef, SESSION_COOKIE } from "@rental/contracts";
+import { ProblemDetails, REQUEST_ID_HEADER, type RouteDef, SESSION_COOKIE, makeProblem } from "@rental/contracts";
 import { cookies, headers } from "next/headers";
 import type { z } from "zod";
 import { webConfig } from "./config.ts";
@@ -28,17 +28,43 @@ const buildUrl = <R extends RouteDef>(route: R, input: ApiInput<R>): string => {
   return `${webConfig().API_URL}${path}${qs ? `?${qs}` : ""}`;
 };
 
+/** Скільки чекати API, щоб завислий запит не тримав форму вічно. */
+const API_TIMEOUT_MS = 10_000;
+
+const parseJson = (text: string): unknown => {
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Будь-яка відповідь стає результатом: мережевий збій, таймаут, HTML від проксі (502) чи відповідь,
+ * що не відповідає контракту, — це явна помилка service-unavailable, а не виняток, що зносить форму.
+ */
 const call = async <R extends RouteDef>(route: R, input: ApiInput<R>, extraHeaders: Record<string, string>): Promise<ApiResult<Output<R>>> => {
-  const res = await fetch(buildUrl(route, input), {
-    method: route.method.toUpperCase(),
-    headers: { accept: "application/json", ...(input.body !== undefined && { "content-type": "application/json" }), ...extraHeaders },
-    ...(input.body !== undefined && { body: JSON.stringify(input.body) }),
-    cache: "no-store",
-  });
-  const text = await res.text();
-  const json: unknown = text ? JSON.parse(text) : null;
-  if (!res.ok) return { ok: false, problem: ProblemDetails.parse(json) };
-  return { ok: true, data: (route.response ? route.response.parse(json) : null) as Output<R>, setCookie: res.headers.getSetCookie() };
+  const unavailable = (): ApiResult<Output<R>> => ({ ok: false, problem: makeProblem("service-unavailable", extraHeaders[REQUEST_ID_HEADER] ?? "web") });
+  let res: Response;
+  try {
+    res = await fetch(buildUrl(route, input), {
+      method: route.method.toUpperCase(),
+      headers: { accept: "application/json", ...(input.body !== undefined && { "content-type": "application/json" }), ...extraHeaders },
+      ...(input.body !== undefined && { body: JSON.stringify(input.body) }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+  } catch {
+    return unavailable();
+  }
+  const json = parseJson(await res.text().catch(() => ""));
+  if (!res.ok) {
+    const problem = ProblemDetails.safeParse(json);
+    return problem.success ? { ok: false, problem: problem.data } : unavailable();
+  }
+  const data = route.response ? route.response.safeParse(json) : { success: true as const, data: null };
+  if (!data.success) return unavailable();
+  return { ok: true, data: data.data as Output<R>, setCookie: res.headers.getSetCookie() };
 };
 
 /** Запит від імені користувача: cookie сесії й requestId поточного запиту. */

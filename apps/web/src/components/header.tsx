@@ -9,8 +9,15 @@ import { LoginForm } from "./login-form.tsx";
 
 const Account = async () => {
   // Спершу динамічне читання cookie: так статична оболонка не звертається до API під час збірки.
-  const user = await currentUser();
-  const users = await cachedUsers();
+  // Збій API не зносить усю сторінку з шапкою: показуємо явну помилку замість вибору користувача.
+  let user: Awaited<ReturnType<typeof currentUser>>;
+  let users: Awaited<ReturnType<typeof cachedUsers>>;
+  try {
+    user = await currentUser();
+    users = await cachedUsers();
+  } catch {
+    return <p role="alert">{t("problems.service-unavailable")}</p>;
+  }
   return (
     <div className="account">
       <p>{user ? t("app.login.signedInAs", { name: user.name }) : t("app.login.guest")}</p>
