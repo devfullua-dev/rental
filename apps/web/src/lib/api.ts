@@ -78,7 +78,7 @@ export const api = async <R extends RouteDef>(route: R, input: ApiInput<R> = {})
   });
 };
 
-/** Публічний запит без даних користувача — для кешованих ("use cache") функцій. Результат серіалізовний. */
+/** Публічний запит без даних користувача — для кешованих (unstable_cache) функцій. Результат серіалізовний. */
 export const publicApiResult = async <R extends RouteDef>(route: R, input: ApiInput<R> = {}): Promise<{ ok: true; data: Output<R> } | { ok: false; status: number }> => {
   const r = await call(route, input, { [REQUEST_ID_HEADER]: "web-cache" });
   return r.ok ? { ok: true, data: r.data } : { ok: false, status: r.problem.status };

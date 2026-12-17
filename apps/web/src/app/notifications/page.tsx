@@ -1,6 +1,5 @@
 // Журнал уведомлень — динамічний SSR. Текст за видом уведомлення з uk.json.
 import { ROUTES } from "@rental/contracts";
-import { Suspense } from "react";
 import { api } from "../../lib/api.ts";
 import { formatLocal, formatMoney } from "../../lib/format.ts";
 import { t } from "../../lib/i18n.ts";
@@ -26,9 +25,7 @@ export default function NotificationsPage() {
   return (
     <>
       <h1>{t("notifications.title")}</h1>
-      <Suspense fallback={<p>{t("app.loading")}</p>}>
-        <Journal />
-      </Suspense>
+      <Journal />
     </>
   );
 }

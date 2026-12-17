@@ -2,7 +2,6 @@
 import { randomUUID } from "node:crypto";
 import { type BookingTarget, Id, LocalDateTime } from "@rental/contracts";
 import Link from "next/link";
-import { Suspense } from "react";
 import { BookingForm } from "../../components/booking-form.tsx";
 import { cachedCatalog, cachedModel } from "../../lib/catalog-data.ts";
 import { t } from "../../lib/i18n.ts";
@@ -59,9 +58,7 @@ export default function BookPage({ searchParams }: { searchParams: SearchParams 
   return (
     <>
       <h1>{t("book.title")}</h1>
-      <Suspense fallback={<p>{t("app.loading")}</p>}>
-        <Book searchParams={searchParams} />
-      </Suspense>
+      <Book searchParams={searchParams} />
     </>
   );
 }

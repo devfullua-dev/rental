@@ -1,6 +1,5 @@
-// Шапка: навігація і вибір користувача. Користувач читається з cookie — динамічна частина в Suspense.
+// Шапка: навігація і вибір користувача. Користувач читається з cookie; рендериться разом зі сторінкою (без потоку — працює без JS).
 import Link from "next/link";
-import { Suspense } from "react";
 import { logoutAction } from "../actions/auth-actions.ts";
 import { cachedUsers } from "../lib/catalog-data.ts";
 import { t } from "../lib/i18n.ts";
@@ -42,8 +41,6 @@ export const Header = () => (
         <li><Link href="/desk">{t("app.nav.desk")}</Link></li>
       </ul>
     </nav>
-    <Suspense fallback={<p>{t("app.loading")}</p>}>
-      <Account />
-    </Suspense>
+    <Account />
   </header>
 );

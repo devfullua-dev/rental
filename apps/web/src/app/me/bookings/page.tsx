@@ -1,7 +1,6 @@
 // Мої броні — динамічний SSR: статуси, відміна з розрахунком утримання, пропозиції листа очікування з таймером.
 import { randomUUID } from "node:crypto";
 import { type Booking, ROUTES } from "@rental/contracts";
-import { Suspense } from "react";
 import { CancelForm, ConfirmForm, OfferForms } from "../../../components/my-booking-actions.tsx";
 import { api } from "../../../lib/api.ts";
 import { formatLocal, formatMoney } from "../../../lib/format.ts";
@@ -75,9 +74,7 @@ export default function MyBookingsPage() {
   return (
     <>
       <h1>{t("bookings.title")}</h1>
-      <Suspense fallback={<p>{t("app.loading")}</p>}>
-        <MyBookings />
-      </Suspense>
+      <MyBookings />
     </>
   );
 }

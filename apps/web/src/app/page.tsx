@@ -1,7 +1,6 @@
-// Каталог: кешований SSR (дані без дат — "use cache" з тегом) + динамічні searchParams (фільтри в URL).
+// Каталог: SSR з кешованими даними без дат (unstable_cache з тегом) + динамічні searchParams (фільтри в URL).
 import { Category, type CatalogResponse, ROUTES } from "@rental/contracts";
 import Link from "next/link";
-import { Suspense } from "react";
 import { SelectField, TextField } from "../components/field.tsx";
 import { api } from "../lib/api.ts";
 import { cachedCatalog } from "../lib/catalog-data.ts";
@@ -18,7 +17,8 @@ const pickFilters = (raw: Record<string, string | string[] | undefined>) =>
 
 const Filters = ({ data, values, errors }: { data: CatalogResponse; values: Record<string, string>; errors: FieldErrorMap }) => (
   // GET-форма: фільтри зберігаються в URL і працюють без JavaScript.
-  <form method="get" action="/" className="inline-form" aria-label={t("catalog.filters")}>
+  // key: після «Скинути фільтри» (клієнтська навігація) форма перемонтовується й показує значення з URL, а не старі.
+  <form key={JSON.stringify(values)} method="get" action="/" className="inline-form" aria-label={t("catalog.filters")}>
     <SelectField form="filters" name="locationId" label={t("catalog.location")} defaultValue={values.locationId ?? ""} error={errors.locationId}
       options={[{ value: "", label: t("catalog.anyLocation") }, ...data.locations.map((l) => ({ value: l.id, label: l.name }))]} />
     <SelectField form="filters" name="category" label={t("catalog.category")} defaultValue={values.category ?? ""} error={errors.category}
@@ -88,9 +88,7 @@ export default function CatalogPage({ searchParams }: { searchParams: SearchPara
   return (
     <>
       <h1>{t("catalog.title")}</h1>
-      <Suspense fallback={<p>{t("app.loading")}</p>}>
-        <Catalog searchParams={searchParams} />
-      </Suspense>
+      <Catalog searchParams={searchParams} />
     </>
   );
 }

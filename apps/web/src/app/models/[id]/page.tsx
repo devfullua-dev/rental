@@ -1,7 +1,6 @@
 // Модель: кешований SSR з тегами (model:{id}, availability:{id}:{пункт}) + локальна клієнтська інтерактивність (розрахунок ціни).
 import { ModelIdParams } from "@rental/contracts";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { QuoteForm } from "../../../components/quote-form.tsx";
 import { cachedAvailability, cachedModel } from "../../../lib/catalog-data.ts";
 import { formatDate, formatMoney } from "../../../lib/format.ts";
@@ -66,8 +65,6 @@ const Model = async ({ params, searchParams }: Props) => {
 
 export default function ModelPage(props: Props) {
   return (
-    <Suspense fallback={<p>{t("app.loading")}</p>}>
-      <Model {...props} />
-    </Suspense>
+    <Model {...props} />
   );
 }

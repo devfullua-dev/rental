@@ -1,7 +1,6 @@
 // Пункт — динамічний SSR: видачі й повернення на сьогодні, штраф, ремонт, розклад одиниць по днях.
 import { randomUUID } from "node:crypto";
 import { type Booking, ROUTES, ScheduleQuery, type ScheduleResponse } from "@rental/contracts";
-import { Suspense } from "react";
 import { FineForm, IssueForm, ReceiveForm, RepairForm } from "../../components/desk-forms.tsx";
 import { TextField } from "../../components/field.tsx";
 import { api } from "../../lib/api.ts";
@@ -103,8 +102,6 @@ const Desk = async ({ searchParams }: { searchParams: SearchParams }) => {
 
 export default function DeskPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<p>{t("app.loading")}</p>}>
-      <Desk searchParams={searchParams} />
-    </Suspense>
+    <Desk searchParams={searchParams} />
   );
 }
