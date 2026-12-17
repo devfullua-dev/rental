@@ -65,7 +65,13 @@ const Desk = async ({ searchParams }: { searchParams: SearchParams }) => {
         <h2>{t("desk.issues")}</h2>
         {issues.length === 0 ? <p>{t("desk.noIssues")}</p> : null}
         <ul>
-          {issues.map((b) => <li key={b.id}>{label(b)}<IssueForm bookingId={b.id} label={label(b)} /></li>)}
+          {issues.map((b) => (
+            <li key={b.id}>
+              {label(b)}
+              {/* Бронь «під загрозою» видати не можна (немає одиниці): замість кнопки — пояснення (регресія: кнопка давала 409). */}
+              {b.atRisk ? <p role="status">{t("desk.atRisk")}</p> : <IssueForm bookingId={b.id} label={label(b)} />}
+            </li>
+          ))}
         </ul>
       </section>
       <section>
