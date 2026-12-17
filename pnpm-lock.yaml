@@ -285,6 +285,25 @@ importers:
       '@rental/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      bullmq:
+        specifier: 6.7.15
+        version: 6.7.15(ioredis@6.2.0)(pg@8.23.1)
+      pino:
+        specifier: 10.4.0
+        version: 10.4.0
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@testcontainers/postgresql':
+        specifier: 12.2.3
+        version: 12.2.3(bare-buffer@3.7.4)
+      '@testcontainers/redis':
+        specifier: 12.2.3
+        version: 12.2.3(bare-buffer@3.7.4)
+      testcontainers:
+        specifier: 12.2.3
+        version: 12.2.3(bare-buffer@3.7.4)
 
   packages/contracts:
     dependencies:

@@ -29,6 +29,8 @@ const violations: [string, string, string][] = [
   ["@date-fns/tz у web", "apps/web/src/x.ts", "import { tz } from \"@date-fns/tz\"; export const y = tz;"],
   ["ioredis поза модулем Redis", "apps/api/src/x.ts", "import { Redis } from \"ioredis\"; export const y = Redis;"],
   ["ioredis в іншому файлі db", "packages/db/src/x.ts", "import { Redis } from \"ioredis\"; export const y = Redis;"],
+  ["Queue у воркері", "apps/worker/src/x.ts", "import { Queue } from \"bullmq\"; export const y = Queue;"],
+  ["bullmq поза модулем задач api", "apps/api/src/x.ts", "import { Queue } from \"bullmq\"; export const y = Queue;"],
   ["гроші як number", "packages/contracts/src/x.ts", "export interface P { price: number }"],
 ];
 
@@ -39,6 +41,8 @@ const allowed: [string, string, string][] = [
   ["сирий SQL у db/src/sql", "packages/db/src/sql/q.ts", "declare const sql: (s: TemplateStringsArray) => string; export const q = sql`select 1`;"],
   ["date-fns у zoned-time", "packages/domain/src/zoned-time.ts", "import { addDays } from \"date-fns\"; export const y = addDays;"],
   ["ioredis у модулі Redis", "packages/db/src/redis.ts", "import { Redis } from \"ioredis\"; export const y = Redis;"],
+  ["Worker у воркері", "apps/worker/src/x.ts", "import { Worker } from \"bullmq\"; export const y = Worker;"],
+  ["Queue у модулі задач api", "apps/api/src/jobs/job-queue.service.ts", "import { Queue } from \"bullmq\"; export const y = Queue;"],
   ["api → domain", "apps/api/src/x.ts", 'import { x } from "@rental/domain"; export const y = x;'],
 ];
 

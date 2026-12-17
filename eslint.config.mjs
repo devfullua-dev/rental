@@ -12,6 +12,7 @@ const FORBIDDEN_PACKAGES = [
 const forbiddenPatterns = [{ group: FORBIDDEN_PACKAGES, message: "Залежність заборонена ТЗ." }];
 
 /** Перевід у часовий пояс пункту — лише в packages/domain/src/zoned-time.ts. */
+const JOB_QUEUE_MODULE = "apps/api/src/jobs/job-queue.service.ts";
 const TZ_MODULE = "packages/domain/src/zoned-time.ts";
 /** Redis — лише через єдиний модуль packages/db/src/redis.ts. */
 const REDIS_MODULE = "packages/db/src/redis.ts";
@@ -117,6 +118,19 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": restrictImports(
         boundary(["@rental/api", "@rental/web"], "api і worker не імпортують один одного."),
+        // Задачі ставить лише api: воркер не створює черг і не додає задач.
+        { group: ["bullmq"], importNames: ["Queue", "FlowProducer", "JobScheduler"], message: "Задачі ставить лише api (apps/api/src/jobs)." },
+      ),
+    },
+  },
+  {
+    // У api — лише один модуль постановки задач.
+    files: ["apps/api/**"],
+    ignores: [JOB_QUEUE_MODULE],
+    rules: {
+      "no-restricted-imports": restrictImports(
+        boundary(["@rental/worker", "@rental/web"], "api і worker не імпортують один одного."),
+        { group: ["bullmq"], message: "BullMQ — лише в модулі постановки задач apps/api/src/jobs/job-queue.service.ts." },
       ),
     },
   },
