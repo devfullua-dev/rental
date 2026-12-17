@@ -108,6 +108,11 @@ export const dayAvailability = (
   units: readonly UnitInfo[],
   occupancy: readonly Occupancy[],
 ) => {
-  const totalUnits = units.filter((u) => u.modelId === modelId).length;
-  return days.map((day) => ({ date: day.date, freeUnits: countFree(modelId, units, occupancy, day), totalUnits }));
+  // Одиниця в ремонті не рахується з дня, коли її відправили (як у каталозі; регресія: календар показував «1 з 2»).
+  const own = units.filter((u) => u.modelId === modelId);
+  return days.map((day) => ({
+    date: day.date,
+    freeUnits: countFree(modelId, units, occupancy, day),
+    totalUnits: own.filter((u) => !u.inRepairSince || u.inRepairSince.getTime() >= day.end.getTime()).length,
+  }));
 };

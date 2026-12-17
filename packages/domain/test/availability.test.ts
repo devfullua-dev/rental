@@ -82,6 +82,14 @@ describe("календар доступності", () => {
       { date: "2026-05-12", freeUnits: 2, totalUnits: 2 },
     ]);
   });
+  it("регресія: одиниця в ремонті не входить у «всього» з дня відправлення", () => {
+    const days = localCalendar("2026-05-10", 2, "Europe/Kyiv");
+    const withRepair = [unit("k1", KAYAK, "K-001", d("2026-05-11T12:00:00+03:00")), unit("k2", KAYAK, "K-002")];
+    expect(dayAvailability(KAYAK, days, withRepair, [])).toEqual([
+      { date: "2026-05-10", freeUnits: 2, totalUnits: 2 },
+      { date: "2026-05-11", freeUnits: 1, totalUnits: 1 },
+    ]);
+  });
 });
 
 describe("переназначення", () => {
