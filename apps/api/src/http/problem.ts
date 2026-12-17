@@ -25,6 +25,23 @@ const slugOfHttp = (status: number): ProblemSlug => {
   return "internal";
 };
 
+/**
+ * Поля помилки для логу без персональних даних. Повідомлення помилки драйвера бази містить текст запиту й
+ * значення параметрів (контакти клієнта), тож у лог іде лише тип, код PostgreSQL, обмеження й стек без повідомлення.
+ * Регресія: повний err з помилки БД потрапляв у лог разом із параметрами запиту.
+ */
+export const safeErrorFields = (error: unknown): Record<string, string> => {
+  if (!(error instanceof Error)) return { type: typeof error };
+  const pg = (error as { cause?: { code?: unknown; constraint?: unknown } }).cause ?? (error as { code?: unknown; constraint?: unknown });
+  const frames = (error.stack ?? "").split("\n").filter((l) => l.trimStart().startsWith("at ")).slice(0, 8).join("\n");
+  return {
+    type: error.name,
+    ...(typeof pg.code === "string" && { pgCode: pg.code }),
+    ...(typeof pg.constraint === "string" && { constraint: pg.constraint }),
+    stack: frames,
+  };
+};
+
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
   constructor(@Inject(Logger) private readonly logger: Logger) {}
@@ -46,7 +63,7 @@ export class ProblemFilter implements ExceptionFilter {
       slug = slugOfHttp(error.getStatus());
     } else {
       slug = "internal";
-      this.logger.error({ err: error }, "unhandled error");
+      this.logger.error({ err: safeErrorFields(error) }, "unhandled error");
     }
     const problem = makeProblem(slug, requestId, { ...extras, instance: req.originalUrl.split("?")[0]! });
     res.status(problem.status).type(PROBLEM_CONTENT_TYPE).send(JSON.stringify(problem));
