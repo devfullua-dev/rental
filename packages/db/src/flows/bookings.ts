@@ -6,21 +6,14 @@ import {
   shouldAutoCancel, shouldMarkNoShow,
 } from "@rental/domain";
 import { and, eq } from "drizzle-orm";
-import { createHash } from "node:crypto";
 import type { Db, Tx } from "../client.ts";
 import { bookings, unitHolds } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
 import { type CreateBookingCommand, type Effects, type FlowContext, FlowError, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
 import { recordOutbox } from "./notifications.ts";
 import { loadOccupancy, loadUnits } from "./occupancy.ts";
+import { requestHash } from "./request-hash.ts";
 import { resolveTarget } from "./targets.ts";
-
-const stable = (v: unknown): string =>
-  v && typeof v === "object" && !Array.isArray(v)
-    ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(",")}}`
-    : JSON.stringify(v);
-
-export const requestHash = (body: unknown): string => createHash("sha256").update(stable(body)).digest("hex");
 
 export interface FlowResult {
   booking: Booking;

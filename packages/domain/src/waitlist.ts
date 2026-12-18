@@ -18,9 +18,3 @@ export const isOfferExpired = (expiresAt: Date, now: Date): boolean => now.getTi
 export const queueOrder = <T extends WaitlistCandidate>(entries: readonly T[]): T[] =>
   [...entries].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.entryId.localeCompare(b.entryId));
 
-/**
- * Перший підходящий: у статусі «очікує» і його інтервал зараз можна забезпечити.
- * Той, хто вже має пропозицію чи бронь, пропускається — наступному.
- */
-export const pickCandidate = <T extends WaitlistCandidate>(entries: readonly T[], canFulfil: (entry: T) => boolean): T | null =>
-  queueOrder(entries).find((e) => e.status === "waiting" && canFulfil(e)) ?? null;

@@ -26,10 +26,9 @@ export const readCookie = (req: Request, name: string): string | null => {
   return null;
 };
 
-export interface Staff {
-  id: string;
-  locationId: string;
-}
+/** Співробітник пункту — той самий тип, що приймають потоки пункту. */
+import type { Staff } from "@rental/db";
+export type { Staff };
 
 @Injectable()
 export class SessionService {

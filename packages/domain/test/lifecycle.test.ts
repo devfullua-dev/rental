@@ -2,7 +2,7 @@ import type { BookingStatus } from "@rental/contracts";
 import { describe, expect, it } from "vitest";
 import {
   canTransition, clientCanCancel, confirmDeadline, holdsUnits, isOfferExpired, isOverdue, offerExpiresAt,
-  pickCandidate, queueOrder, shouldAutoCancel, shouldMarkNoShow,
+  queueOrder, shouldAutoCancel, shouldMarkNoShow,
 } from "../src/index.ts";
 import { d } from "./fixtures.ts";
 
@@ -56,10 +56,5 @@ describe("лист очікування", () => {
   it("черга за часом запису, при рівності — за id", () => {
     expect(queueOrder([e("b", "2026-05-01T10:00:00Z"), e("c", "2026-05-01T09:00:00Z"), e("a", "2026-05-01T10:00:00Z")]).map((x) => x.entryId))
       .toEqual(["c", "a", "b"]);
-  });
-  it("перший підходящий: пропускає тих, хто вже має пропозицію, і тих, кого не забезпечити", () => {
-    const entries = [e("1", "2026-05-01T08:00:00Z", "offered"), e("2", "2026-05-01T09:00:00Z"), e("3", "2026-05-01T10:00:00Z"), e("4", "2026-05-01T07:00:00Z", "cancelled")];
-    expect(pickCandidate(entries, (x) => x.entryId !== "2")?.entryId).toBe("3");
-    expect(pickCandidate(entries, () => false)).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FlowError, acceptOffer, lapseWaitlistEntries, loadMyBookings, cancelBooking, createBooking, declineOffer, expireOffer, joinWaitlist, offerReleased, schema } from "../src/index.ts";
-import { requestHash } from "../src/flows/bookings.ts";
+import { requestHash } from "../src/flows/request-hash.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
 import { countLockWaiters } from "./lock-waiters.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";

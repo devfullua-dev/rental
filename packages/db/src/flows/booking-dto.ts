@@ -1,6 +1,6 @@
 // Перетворення рядків бази на контракт Booking.
-import type { Booking, BookingTarget, TimeZone } from "@rental/contracts";
-import { settleDeposit, toLocalDateTime } from "@rental/domain";
+import type { Booking, BookingStatus, BookingTarget, TimeZone } from "@rental/contracts";
+import { holdsUnits, settleDeposit, toLocalDateTime } from "@rental/domain";
 import { asc, eq, inArray } from "drizzle-orm";
 import type { Db, Tx } from "../client.ts";
 import { bookings, locations, penalties, unitHolds, units } from "../schema.ts";
@@ -20,10 +20,9 @@ export const localTimes = (start: Date, end: Date, timeZone: TimeZone) => ({
  * (регресія: після restoreAtRisk бронь показувала і зламану, і нову одиницю). Завершена бронь показує активні,
  * а якщо їх немає (відміна) — ті, що були.
  */
-const LIVE = new Set(["created", "confirmed", "issued"]);
-const itemsOf = <T extends { active: boolean }>(status: string, own: readonly T[]): readonly T[] => {
+const itemsOf = <T extends { active: boolean }>(status: BookingStatus, own: readonly T[]): readonly T[] => {
   const active = own.filter((i) => i.active);
-  return LIVE.has(status) || active.length > 0 ? active : own;
+  return holdsUnits(status) || active.length > 0 ? active : own;
 };
 
 export const toBookingDtos = async (db: Db | Tx, rows: readonly BookingRow[]): Promise<Booking[]> => {
