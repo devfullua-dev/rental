@@ -7,7 +7,7 @@ import { bookings, penalties, tariffs, unitHolds, units } from "../schema.ts";
 import { loadBooking, loadBookingRow } from "./booking-dto.ts";
 import { type Effects, type FlowContext, FlowError, apiCatalogTags, availabilityTags, noEffects, withConflictRetry } from "./context.ts";
 import { recordOutbox } from "./notifications.ts";
-import { holdOwner } from "./occupancy.ts";
+import { holdOwner, loadUnits } from "./occupancy.ts";
 import { rehomeHolds } from "./rehome.ts";
 
 export interface Staff {
@@ -128,9 +128,15 @@ export const fineBooking = async (ctx: FlowContext, staff: Staff, req: FineReque
 export const sendToRepair = async (ctx: FlowContext, staff: Staff, unitId: string): Promise<RepairResponse & { effects: Effects }> =>
   withConflictRetry(3, () =>
     ctx.db.transaction(async (tx) => {
-      const [unit] = await tx.select().from(units).where(eq(units.id, unitId)).for("update");
+      // Права — до будь-якого блокування: чужий пункт не тримає рядків цього пункту.
+      const [found] = await tx.select({ locationId: units.locationId, modelId: units.modelId }).from(units).where(eq(units.id, unitId));
+      if (!found) throw new FlowError("not-found");
+      if (found.locationId !== staff.locationId) throw new FlowError("forbidden");
+      // Усі одиниці моделі — FOR UPDATE у порядку id, як і нова бронь (регресія: ремонт брав свою одиницю першою,
+      // а решту — у порядку id; бронь у зворотному порядку давала взаємоблокування 40P01 і витрачала спроби).
+      await loadUnits(tx, found.locationId, [found.modelId], { lock: "update" });
+      const [unit] = await tx.select().from(units).where(eq(units.id, unitId));
       if (!unit) throw new FlowError("not-found");
-      if (unit.locationId !== staff.locationId) throw new FlowError("forbidden");
       if (unit.inRepairSince) throw new FlowError("unit-in-repair");
       await tx.update(units).set({ inRepairSince: ctx.now }).where(eq(units.id, unitId));
 

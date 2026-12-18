@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FlowError, atRiskBookingsFor, loadMyBookings, withConflictRetry, cancelBooking, confirmBooking, restoreAtRisk, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
 import { type TestDb, startPostgres } from "./containers.ts";
-import { countLockWaiters } from "./lock-waiters.ts";
+import { countDeadlocks, countLockWaiters } from "./lock-waiters.ts";
 import { IDS, bookingRequest, clientId, ctxAt, seedFixture } from "./fixture.ts";
 
 let t: TestDb;
@@ -271,6 +271,41 @@ describe("регресія: бронь «під загрозою» вдруге"
       // Обидва сповіщення в outbox (раніше друге відкидалось тим самим ключем).
       const atRisk = (await tt.db.select().from(schema.notificationOutbox)).filter((n) => n.payload.bookingId === a.booking.id && n.payload.kind === "booking-at-risk");
       expect(atRisk).toHaveLength(2);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("регресія: ремонт і бронювання блокують одиниці в одному порядку", () => {
+  it("транзакція тримає першу одиницю, ремонт другої чекає — без взаємоблокування й витрачених спроб", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 2 });
+      // Броні на обох одиницях: ремонт k2 мусить переносити утримання, тож блокує й інші одиниці моделі.
+      await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-07-01T07:00:00Z", "2026-07-02T07:00:00Z"));
+      await createBooking(ctxAt(tt, NOW), clientId(2), bookingRequest("2026-07-01T07:00:00Z", "2026-07-02T07:00:00Z"));
+      const deadlocksBefore = await countDeadlocks(tt.db);
+      // IDS.k1 < IDS.k2: так блокує одиниці нова бронь (FOR UPDATE у порядку id).
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      let tookSecond = false;
+      const booking = tt.db.transaction(async (tx) => {
+        await tx.select().from(schema.units).where(eq(schema.units.id, IDS.k1)).for("update");
+        await gate;
+        await tx.select().from(schema.units).where(eq(schema.units.id, IDS.k2)).for("update");
+        tookSecond = true;
+      });
+      const repair = sendToRepair(ctxAt(tt, NOW), staff, IDS.k2);
+      const settled = repair.then(() => true, () => true);
+      while (!(await Promise.race([settled, Promise.resolve(false)])) && (await countLockWaiters(tt.db)) === 0) { /* чекаємо, доки ремонт заблокується */ }
+      // Ремонт чекає на k1, не тримаючи k2: транзакція бере k2 і завершується (раніше — 40P01).
+      release();
+      await booking;
+      expect(tookSecond).toBe(true);
+      expect((await repair).inRepairSince).toBe(new Date(NOW).toISOString());
+      // Без взаємоблокування: раніше PostgreSQL обривав одну з транзакцій (40P01), і ремонт витрачав спробу.
+      expect(await countDeadlocks(tt.db)).toBe(deadlocksBefore);
     } finally {
       await tt.stop();
     }
