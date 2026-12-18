@@ -3495,6 +3495,7 @@
           "unit-in-repair",
           "issue-too-early",
           "service-unavailable",
+          "payload-too-large",
           "internal"
         ]
       },
@@ -3514,6 +3515,7 @@
           "/problems/unit-in-repair",
           "/problems/issue-too-early",
           "/problems/service-unavailable",
+          "/problems/payload-too-large",
           "/problems/internal"
         ]
       },

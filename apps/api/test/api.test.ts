@@ -43,6 +43,18 @@ describe("загальне", () => {
     const bad = await c.get("/catalog?from=2026-06-20");
     expect(bad.body).toMatchObject({ type: "/problems/validation-failed", fieldErrors: [{ path: "to", code: "required" }] });
   });
+  it("регресія: зламане чи завелике JSON-тіло — problem+json з каталогу, а не 500 чи HTML", async () => {
+    const send = (body: string) => fetch(`${h.url}/quotes`, { method: "POST", headers: { "content-type": "application/json" }, body });
+    const broken = await send("{not json");
+    expect(broken.status).toBe(400);
+    expect(broken.headers.get("content-type")).toContain("application/problem+json");
+    expect(await broken.json()).toMatchObject({ type: "/problems/validation-failed" });
+    const huge = await send(JSON.stringify({ pad: "x".repeat(200_000) }));
+    expect(huge.status).toBe(413);
+    expect(huge.headers.get("content-type")).toContain("application/problem+json");
+    expect(await huge.json()).toMatchObject({ type: "/problems/payload-too-large", status: 413 });
+    expect(h.logs.filter((l) => l.msg === "unhandled error")).toEqual([]);
+  });
   it("requestId з web повертається і потрапляє в кожен рядок логу", async () => {
     const r = await client(h).get("/catalog", "web-req-1");
     expect(r.requestId).toBe("web-req-1");

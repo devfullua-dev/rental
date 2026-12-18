@@ -20,6 +20,7 @@ export const PROBLEMS = {
   "unit-in-repair": { status: 409, title: "Unit is already in repair" },
   "issue-too-early": { status: 409, title: "Booking cannot be issued this long before its start" },
   "service-unavailable": { status: 503, title: "Service temporarily unavailable" },
+  "payload-too-large": { status: 413, title: "Request body is too large" },
   internal: { status: 500, title: "Internal error" },
 } as const satisfies Record<string, { status: number; title: string }>;
 

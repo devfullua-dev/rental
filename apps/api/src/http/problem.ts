@@ -21,6 +21,8 @@ const slugOfHttp = (status: number): ProblemSlug => {
   if (status === 404) return "not-found";
   if (status === 401) return "unauthenticated";
   if (status === 403) return "forbidden";
+  // Тіло понад ліміт парсера (100 КБ): окремий тип, а не «помилка валідації» з неправдивим статусом 400.
+  if (status === 413) return "payload-too-large";
   if (status >= 400 && status < 500) return "validation-failed";
   return "internal";
 };
