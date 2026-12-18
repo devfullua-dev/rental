@@ -68,6 +68,15 @@ export const pgConstraint = (err: unknown): string | undefined => {
 
 export const isPgConflict = (err: unknown): boolean => ["23P01", "40001", "40P01"].includes(pgCode(err) ?? "");
 
+/**
+ * Пауза перед наступною спробою: експоненційна з випадковим зсувом, щоб конкуренти не зіткнулись знову
+ * в ту саму мить (регресія: повтори йшли без паузи й на високій конкуренції марно вичерпувались). Не більше 200 мс.
+ */
+export const retryDelayMs = (attempt: number, random: () => number = Math.random): number => {
+  const base = Math.min(200, 10 * 2 ** (attempt - 1));
+  return Math.round(base / 2 + random() * (base / 2));
+};
+
 /** Повтор транзакції при конфлікті утримань чи серіалізації: інваріант перевіряє база в момент фіксації. */
 export const withConflictRetry = async <T>(attempts: number, fn: (attempt: number) => Promise<T>): Promise<T> => {
   for (let attempt = 1; ; attempt += 1) {
@@ -78,6 +87,7 @@ export const withConflictRetry = async <T>(attempts: number, fn: (attempt: numbe
       // Спроби вичерпано: явна помилка з каталогу, а не 500. Перетин утримань — місць немає;
       // серіалізація чи взаємне блокування — тимчасова відмова, запит можна повторити.
       if (attempt >= attempts) throw new FlowError(pgCode(err) === "23P01" ? "unit-unavailable" : "service-unavailable");
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt)));
     }
   }
 };

@@ -2,7 +2,7 @@
 // після простою воркера чи FLUSHALL кожна дія виконується рівно один раз (умовні переходи в потоках).
 import {
   autoCancelUnconfirmed, deliverNotification, dueAtRisk, restoreAtRisk, dueAutoCancel, dueNoShow, dueOfferExpiry, expireOffer, handleOverdue,
-  lapseWaitlistEntries, markNoShow, offerReleased, overdueIssued, pendingOutbox, safeErrorFields, waitedModels,
+  lapseWaitlistEntries, markNoShow, offerReleased, overdueIssued, pendingOutbox, purgeStale, safeErrorFields, waitedModels,
 } from "@rental/db";
 import { type HandlerDeps, applyEffects, ctxOf } from "./handlers.ts";
 import { SYSTEM_REQUEST_ID, withRequestId } from "./logger.ts";
@@ -20,6 +20,7 @@ export interface ReconcileReport {
   notificationsDelivered: number;
   atRiskRestored: number;
   waitlistLapsed: number;
+  purged: number;
 }
 
 /**
@@ -37,7 +38,7 @@ const each = async <T>(deps: HandlerDeps, kind: string, items: readonly T[], idO
 };
 
 export const reconcileOnce = async (deps: HandlerDeps, opts: ReconcileOptions): Promise<ReconcileReport> => {
-  const report: ReconcileReport = { autoCancelled: 0, noShow: 0, offersExpired: 0, overdueChecked: 0, notificationsDelivered: 0, atRiskRestored: 0, waitlistLapsed: 0 };
+  const report: ReconcileReport = { autoCancelled: 0, noShow: 0, offersExpired: 0, overdueChecked: 0, notificationsDelivered: 0, atRiskRestored: 0, waitlistLapsed: 0, purged: 0 };
   const now = () => deps.clock.now();
 
   // Дія виконується з requestId, яким було створено сутність, — щоб її можна було простежити.
@@ -111,5 +112,10 @@ export const reconcileOnce = async (deps: HandlerDeps, opts: ReconcileOptions): 
       }
     })
   );
+  // Прострочені сесії й давно доставлений outbox — щоб таблиці не росли без меж.
+  await each(deps, "purge", [null], () => "batch", async () => {
+    const gone = await purgeStale(deps.db, now(), opts.batch);
+    report.purged += gone.sessions + gone.outbox;
+  });
   return report;
 };
