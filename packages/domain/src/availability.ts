@@ -11,10 +11,13 @@ export interface UnitInfo {
   inRepairSince: Date | null;
 }
 
-/** Зайнятість одиниці бронню: [start, blockedUntil), де blockedUntil = кінець + обслуговування. */
+/**
+ * Зайнятість одиниці: [start, blockedUntil), де blockedUntil = кінець + обслуговування.
+ * `ownerKey` — хто тримає одиницю: id броні, утримання чи `offer:<id>`; домену важлива лише рівність ключів.
+ */
 export interface Occupancy {
   unitId: string;
-  bookingId: string;
+  ownerKey: string;
   start: Date;
   blockedUntil: Date;
 }

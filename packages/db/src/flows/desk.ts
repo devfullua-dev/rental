@@ -1,6 +1,6 @@
 // Потоки співробітника пункту: видача, прийом (зі штрафом за пізнє повернення), штраф, ремонт.
 import type { Booking, FineRequest, RepairResponse, ReturnResponse } from "@rental/contracts";
-import { blockedUntil, canIssueAt, conflictsAfterLateReturn, lateFee, settleDeposit } from "@rental/domain";
+import { blockedUntil, canIssueAt, conflictsAfterLateReturn, isOverdue, lateFee, settleDeposit } from "@rental/domain";
 import { and, eq, gt } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { bookings, penalties, tariffs, unitHolds, units } from "../schema.ts";
@@ -76,9 +76,9 @@ export const receiveBooking = async (ctx: FlowContext, staff: Staff, bookingId: 
           const unitHoldsRows = await tx.select().from(unitHolds).where(and(eq(unitHolds.unitId, hold.unitId), eq(unitHolds.active, true), gt(unitHolds.blockedUntil, hold.startsAt)));
           const conflicts = conflictsAfterLateReturn({
             unitId: hold.unitId, lateBookingId: bookingId, lateBookingStart: hold.startsAt, busyUntil: until,
-            occupancy: unitHoldsRows.map((h) => ({ unitId: h.unitId, bookingId: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil })),
+            occupancy: unitHoldsRows.map((h) => ({ unitId: h.unitId, ownerKey: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil })),
           });
-          const ids = new Set(conflicts.map((c) => c.bookingId));
+          const ids = new Set(conflicts.map((c) => c.ownerKey));
           await rehomeHolds(tx, unitHoldsRows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects, ctx.now);
         }
         // Повернули ще до початку броні з обслуговуванням: одиниця вільна, утримання знімається
@@ -164,7 +164,7 @@ export const handleOverdue = async (ctx: FlowContext, bookingId: string): Promis
     ctx.db.transaction(async (tx) => {
       const row = await loadBookingRow(tx, bookingId, true);
       const effects = noEffects();
-      if (row.status !== "issued" || row.endsAt.getTime() >= ctx.now.getTime()) return effects;
+      if (!isOverdue(row.status, row.endsAt, ctx.now)) return effects;
       const holds = await tx.select().from(unitHolds).where(and(eq(unitHolds.bookingId, bookingId), eq(unitHolds.active, true)));
       for (const hold of holds) {
         // Час обслуговування — з тарифу: межа утримання могла вже зсунутись через прострочення.
@@ -174,9 +174,9 @@ export const handleOverdue = async (ctx: FlowContext, bookingId: string): Promis
         const rows = await tx.select().from(unitHolds).where(and(eq(unitHolds.unitId, hold.unitId), eq(unitHolds.active, true), gt(unitHolds.blockedUntil, hold.startsAt)));
         const conflicts = conflictsAfterLateReturn({
           unitId: hold.unitId, lateBookingId: bookingId, lateBookingStart: hold.startsAt, busyUntil: until,
-          occupancy: rows.map((h) => ({ unitId: h.unitId, bookingId: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil })),
+          occupancy: rows.map((h) => ({ unitId: h.unitId, ownerKey: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil })),
         });
-        const ids = new Set(conflicts.map((c) => c.bookingId));
+        const ids = new Set(conflicts.map((c) => c.ownerKey));
         await rehomeHolds(tx, rows.filter((h) => ids.has(holdOwner(h))), [hold.unitId], effects, ctx.now);
         await tx.update(unitHolds).set({ blockedUntil: until }).where(eq(unitHolds.id, hold.id));
       }

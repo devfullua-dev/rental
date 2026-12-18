@@ -35,10 +35,10 @@ export const rehomeHolds = async (
   const others = unitList.length === 0 ? [] : await tx.select().from(unitHolds).where(and(
     eq(unitHolds.active, true), inArray(unitHolds.unitId, unitList.map((u) => u.id)), lt(unitHolds.startsAt, to), gt(unitHolds.blockedUntil, from),
   ));
-  const occupancy = others.map((h) => ({ unitId: h.unitId, bookingId: h.id, start: h.startsAt, blockedUntil: h.blockedUntil }));
+  const occupancy = others.map((h) => ({ unitId: h.unitId, ownerKey: h.id, start: h.startsAt, blockedUntil: h.blockedUntil }));
 
   const byHold = reassign({
-    affected: movingHolds.map((h) => ({ bookingId: h.id, modelId: h.modelId, unitId: h.unitId, start: h.startsAt, blockedUntil: h.blockedUntil })),
+    affected: movingHolds.map((h) => ({ ownerKey: h.id, modelId: h.modelId, unitId: h.unitId, start: h.startsAt, blockedUntil: h.blockedUntil })),
     units: unitList,
     occupancy,
     excludeUnitIds,
@@ -46,7 +46,7 @@ export const rehomeHolds = async (
   const holdById = new Map(movingHolds.map((h) => [h.id, h]));
   const isBooking = (holdId: string) => holdById.get(holdId)!.bookingId !== null;
   const result: RehomeResult = {
-    reassigned: byHold.reassigned.filter((r) => isBooking(r.bookingId)).map((r) => ({ ...r, bookingId: holdById.get(r.bookingId)!.bookingId! })),
+    reassigned: byHold.reassigned.filter((r) => isBooking(r.ownerKey)).map(({ ownerKey, ...r }) => ({ ...r, bookingId: holdById.get(ownerKey)!.bookingId! })),
     atRisk: [...new Set(byHold.atRisk.filter(isBooking).map((id) => holdById.get(id)!.bookingId!))],
   };
 
@@ -55,7 +55,7 @@ export const rehomeHolds = async (
   const userOf = new Map(owners.map((o) => [o.id, o.userId]));
 
   for (const r of byHold.reassigned) {
-    const hold = holdById.get(r.bookingId)!;
+    const hold = holdById.get(r.ownerKey)!;
     // Exclusion constraint перевірить і цей перенос у момент фіксації.
     await tx.update(unitHolds).set({ unitId: r.toUnitId }).where(eq(unitHolds.id, hold.id));
     // Пропозиція просто переїжджає на іншу одиницю: клієнт ще не має броні, повідомляти нема про що.

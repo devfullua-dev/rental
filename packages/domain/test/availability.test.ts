@@ -9,7 +9,7 @@ const units: UnitInfo[] = [
   unit("v1", VEST, "V-001"), unit("v2", VEST, "V-002"),
 ];
 const occ = (unitId: string, bookingId: string, start: string, end: string, maintenance = 180): Occupancy => ({
-  unitId, bookingId, start: d(start), blockedUntil: blockedUntil(d(end), maintenance),
+  unitId, ownerKey: bookingId, start: d(start), blockedUntil: blockedUntil(d(end), maintenance),
 });
 const kit = [
   { modelId: KAYAK, quantity: 1, maintenanceMinutes: 180 },
@@ -96,17 +96,17 @@ describe("переназначення", () => {
   it("ремонт: бронь переходить на іншу одиницю, без вільної — «під загрозою»", () => {
     const occupancy = [occ("k1", "b1", S, E), occ("k1", "b2", "2026-05-12T10:00:00Z", "2026-05-13T10:00:00Z"), occ("k2", "b3", S, E)];
     const affected = [
-      { bookingId: "b2", modelId: KAYAK, unitId: "k1", start: d("2026-05-12T10:00:00Z"), blockedUntil: blockedUntil(d("2026-05-13T10:00:00Z"), 180) },
-      { bookingId: "b1", modelId: KAYAK, unitId: "k1", start: d(S), blockedUntil: blockedUntil(d(E), 180) },
+      { ownerKey: "b2", modelId: KAYAK, unitId: "k1", start: d("2026-05-12T10:00:00Z"), blockedUntil: blockedUntil(d("2026-05-13T10:00:00Z"), 180) },
+      { ownerKey: "b1", modelId: KAYAK, unitId: "k1", start: d(S), blockedUntil: blockedUntil(d(E), 180) },
     ];
     expect(reassign({ affected, units, occupancy, excludeUnitIds: ["k1"] })).toEqual({
-      reassigned: [{ bookingId: "b2", fromUnitId: "k1", toUnitId: "k2" }],
+      reassigned: [{ ownerKey: "b2", fromUnitId: "k1", toUnitId: "k2" }],
       atRisk: ["b1"],
     });
   });
   it("дві броні не переходять на одну одиницю з перетином", () => {
     const three = [...units, unit("k3", KAYAK, "K-003")];
-    const affected = ["x1", "x2"].map((id) => ({ bookingId: id, modelId: KAYAK, unitId: "k1", start: d(S), blockedUntil: d(E) }));
+    const affected = ["x1", "x2"].map((id) => ({ ownerKey: id, modelId: KAYAK, unitId: "k1", start: d(S), blockedUntil: d(E) }));
     const r = reassign({ affected, units: three, occupancy: [], excludeUnitIds: ["k1"] });
     expect(r.reassigned.map((x) => x.toUnitId)).toEqual(["k2", "k3"]);
   });
@@ -114,17 +114,17 @@ describe("переназначення", () => {
     // b1 мала повернутись 10:00, о 12:00 ще не повернута → одиниця зайнята щонайменше до 15:00.
     const occupancy = [occ("k1", "b1", "2026-05-09T10:00:00Z", S), occ("k1", "b2", "2026-05-10T14:00:00Z", E), occ("k1", "b0", "2026-05-01T10:00:00Z", "2026-05-02T10:00:00Z")];
     const conflicts = conflictsAfterLateReturn({ unitId: "k1", lateBookingId: "b1", lateBookingStart: d("2026-05-09T10:00:00Z"), busyUntil: blockedUntil(d("2026-05-10T12:00:00Z"), 180), occupancy });
-    expect(conflicts.map((c) => c.bookingId)).toEqual(["b2"]);
+    expect(conflicts.map((c) => c.ownerKey)).toEqual(["b2"]);
     const r = reassign({
-      affected: conflicts.map((c) => ({ bookingId: c.bookingId, modelId: KAYAK, unitId: c.unitId, start: c.start, blockedUntil: c.blockedUntil })),
+      affected: conflicts.map((c) => ({ ownerKey: c.ownerKey, modelId: KAYAK, unitId: c.unitId, start: c.start, blockedUntil: c.blockedUntil })),
       units, occupancy, excludeUnitIds: ["k1"],
     });
-    expect(r).toEqual({ reassigned: [{ bookingId: "b2", fromUnitId: "k1", toUnitId: "k2" }], atRisk: [] });
+    expect(r).toEqual({ reassigned: [{ ownerKey: "b2", fromUnitId: "k1", toUnitId: "k2" }], atRisk: [] });
   });
   it("пізнє повернення без підміни — наступна бронь «під загрозою»", () => {
     const occupancy = [occ("k1", "b2", "2026-05-10T14:00:00Z", E), occ("k2", "b3", S, E)];
     const r = reassign({
-      affected: [{ bookingId: "b2", modelId: KAYAK, unitId: "k1", start: d("2026-05-10T14:00:00Z"), blockedUntil: blockedUntil(d(E), 180) }],
+      affected: [{ ownerKey: "b2", modelId: KAYAK, unitId: "k1", start: d("2026-05-10T14:00:00Z"), blockedUntil: blockedUntil(d(E), 180) }],
       units, occupancy, excludeUnitIds: ["k1"],
     });
     expect(r).toEqual({ reassigned: [], atRisk: ["b2"] });

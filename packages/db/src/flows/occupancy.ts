@@ -32,5 +32,5 @@ export const loadOccupancy = async (db: Db | Tx, unitIds: readonly string[], sta
     .select()
     .from(unitHolds)
     .where(and(eq(unitHolds.active, true), inArray(unitHolds.unitId, [...unitIds]), lt(unitHolds.startsAt, end), gt(unitHolds.blockedUntil, start)));
-  return rows.map((h) => ({ unitId: h.unitId, bookingId: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil }));
+  return rows.map((h) => ({ unitId: h.unitId, ownerKey: holdOwner(h), start: h.startsAt, blockedUntil: h.blockedUntil }));
 };
