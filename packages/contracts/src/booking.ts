@@ -60,7 +60,8 @@ export const Booking = z
     local: LocalTimes,
     /** Ціна, зафіксована при бронюванні. */
     quote: Quote,
-    items: z.array(BookingItem).min(1),
+    /** Утримані одиниці. Порожньо лише «під загрозою»: одиницю зняли (ремонт, пізнє повернення), а нової ще немає. */
+    items: z.array(BookingItem),
     contact: Contact,
     createdAt: Instant,
     confirmBy: Instant,
@@ -70,7 +71,8 @@ export const Booking = z
     penalties: z.array(Penalty),
     deposit: DepositSettlement.nullable(),
   })
-  .strict();
+  .strict()
+  .refine((b) => b.atRisk || b.items.length > 0, { path: ["items"], message: "Booking without units must be at risk" });
 export type Booking = z.infer<typeof Booking>;
 
 export const BookingResponse = z.object({ booking: Booking }).strict();

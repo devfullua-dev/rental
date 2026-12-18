@@ -1,4 +1,5 @@
 // Потоки пункту на справжньому PostgreSQL: ремонт, пізнє повернення, штрафи.
+import { Booking } from "@rental/contracts";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FlowError, atRiskBookingsFor, loadMyBookings, withConflictRetry, cancelBooking, confirmBooking, restoreAtRisk, createBooking, fineBooking, handleOverdue, issueBooking, receiveBooking, schema, sendToRepair } from "../src/index.ts";
@@ -133,6 +134,32 @@ describe("регресія: ремонт паралельно з бронюва�
       expect(await booking).toBe("unit-unavailable");
       const onRepaired = (await tt.db.select().from(schema.unitHolds)).filter((h) => h.active && h.unitId === IDS.k1);
       expect(onRepaired).toEqual([]);
+    } finally {
+      await tt.stop();
+    }
+  }, 240_000);
+});
+
+describe("регресія: бронь «під загрозою» через пізнє повернення", () => {
+  it("наступна бронь без вільної одиниці лишається без одиниць і відповідає контракту Booking", async () => {
+    const tt = await startPostgres();
+    try {
+      await seedFixture(tt, { clients: 3, kayaks: 1 });
+      const late = await createBooking(ctxAt(tt, NOW), clientId(1), bookingRequest("2026-06-02T07:00:00Z", "2026-06-03T07:00:00Z"));
+      await confirmBooking(ctxAt(tt, NOW), clientId(1), late.booking.id);
+      await issueBooking(ctxAt(tt, "2026-06-02T07:05:00Z"), staff, late.booking.id);
+      // Бронь створено за пів години до прострочення: її ще можна підтвердити після переходу «під загрозу».
+      const next = await createBooking(ctxAt(tt, "2026-06-03T09:00:00Z"), clientId(2), bookingRequest("2026-06-03T12:00:00Z", "2026-06-04T07:00:00Z"));
+      // Єдина байдарка не встигає на обслуговування до 12:00, а підмінити нічим.
+      const effects = await handleOverdue(ctxAt(tt, "2026-06-03T09:30:00Z"), late.booking.id);
+      expect(effects.notifications.map((n) => n.kind)).toEqual(["booking-at-risk"]);
+      const mine = await loadMyBookings(tt.db, clientId(2), new Date("2026-06-03T09:30:00Z"));
+      const dto = mine.bookings.find((b) => b.id === next.booking.id)!;
+      expect(dto).toMatchObject({ atRisk: true, items: [] });
+      // Раніше контракт вимагав хоча б одну одиницю, і api відповідав 500.
+      expect(Booking.safeParse(dto).success).toBe(true);
+      const confirmed = await confirmBooking(ctxAt(tt, "2026-06-03T09:31:00Z"), clientId(2), next.booking.id);
+      expect(Booking.safeParse(confirmed.booking).success).toBe(true);
     } finally {
       await tt.stop();
     }

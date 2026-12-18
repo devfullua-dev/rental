@@ -92,3 +92,31 @@ describe("регресія: ремонт і кількість одиниць у
     expect(await totalOf()).toBe(1);
   });
 });
+
+describe("регресія: бронь «під загрозою» без одиниць", () => {
+  it("«Мої броні» й підтвердження відповідають 200, а не 500", async () => {
+    h.clock.set("2026-06-15T10:00:00Z");
+    const staff = client(h);
+    await staff.login(KYIV_STAFF);
+    const units = (await staff.get("/desk/schedule?from=2026-06-15&days=1")).body!.units as { unitId: string; modelId: string; inventoryNumber: string }[];
+    // Намет чотиримісний — єдина одиниця в Києві: після ремонту бронь лишається без одиниці.
+    const tent4 = units.find((u) => u.inventoryNumber === "KV-TENT4-01")!;
+    expect(units.filter((u) => u.modelId === tent4.modelId)).toHaveLength(1);
+    const olena = client(h);
+    await olena.login(OLENA);
+    const interval = { startsAt: "2026-09-10T10:00", endsAt: "2026-09-11T10:00" };
+    const created = await olena.post("/bookings", { idempotencyKey: randomUUID(), locationId: KYIV, target: { kind: "model", modelId: tent4.modelId }, interval, contact });
+    expect(created.status).toBe(201);
+    const id = created.body!.booking.id as string;
+
+    const repair = await staff.post("/desk/repairs", { unitId: tent4.unitId });
+    expect(repair.body!.atRisk).toContain(id);
+
+    const mine = await olena.get("/me/bookings");
+    expect(mine.status).toBe(200);
+    expect(mine.body!.bookings.find((b: { id: string }) => b.id === id)).toMatchObject({ atRisk: true, items: [] });
+    const confirmed = await olena.post("/bookings/confirm", { bookingId: id });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body!.booking).toMatchObject({ status: "confirmed", atRisk: true, items: [] });
+  });
+});
