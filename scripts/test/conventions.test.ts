@@ -13,6 +13,8 @@ const violations: [string, string, string][] = [
   ["web ↛ domain", "apps/web/src/x.ts", 'import { x } from "@rental/domain/price"; export const y = x;'],
   ["api ↛ worker", "apps/api/src/x.ts", 'import { x } from "@rental/worker"; export const y = x;'],
   ["worker ↛ api", "apps/worker/src/x.ts", 'import { x } from "@rental/api"; export const y = x;'],
+  ["api ↛ worker відносним шляхом", "apps/api/src/x.ts", 'import { x } from "../../worker/src/handlers.ts"; export const y = x;'],
+  ["web ↛ db відносним шляхом", "apps/web/src/lib/x.ts", 'import { x } from "../../../../packages/db/src/index.ts"; export const y = x;'],
   ["domain ↛ db", "packages/domain/src/x.ts", 'import { x } from "@rental/db"; export const y = x;'],
   ["domain ↛ node", "packages/domain/src/x.ts", 'import { readFileSync } from "node:fs"; export const y = readFileSync;'],
   ["domain ↛ redis", "packages/domain/src/x.ts", 'import { Redis } from "ioredis"; export const y = Redis;'],
@@ -41,6 +43,7 @@ const violations: [string, string, string][] = [
 ];
 
 const allowed: [string, string, string][] = [
+  ["відносний імпорт усередині пакета", "packages/db/test/x.test.ts", 'import { x } from "../src/index.ts"; export const y = x;'],
   ["process.env у config", "apps/api/src/config/env.ts", "export const n = process.env.X;"],
   ["годинник", "packages/domain/src/clock.ts", "export const now = () => new Date();"],
   ["default export Next", "apps/web/src/app/page.tsx", "export default function Page() { return null; }"],

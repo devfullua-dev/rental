@@ -25,9 +25,18 @@ const boundary = (packages, message) => ({
   message,
 });
 
+/**
+ * Відносний шлях у чужий пакет (`../../worker/src/…`, `../../../packages/db/src/…`) обходить межі за іменами
+ * пакетів, тож теж заборонений: між пакетами — лише `@rental/*` (регресія: межі ловили лише імена пакетів).
+ */
+const crossPackagePattern = {
+  regex: "^(\\.\\./)+((apps|packages)/)?(api|worker|web|contracts|domain|db)/(src|test)(/|$)",
+  message: "Між пакетами — лише через @rental/*, не відносним шляхом.",
+};
+
 const restrictImports = (...extra) => [
   "error",
-  { patterns: [...forbiddenPatterns, tzPattern, redisPattern, ...extra] },
+  { patterns: [...forbiddenPatterns, tzPattern, redisPattern, crossPackagePattern, ...extra] },
 ];
 
 const DB_BOUNDARY = boundary(["@rental/api", "@rental/worker", "@rental/web"], "db не імпортує застосунки.");
@@ -96,6 +105,8 @@ export default tseslint.config(
       ],
     },
   },
+  // Кореневі скрипти (генерація OpenAPI тощо) — не пакет: читають вихідні файли пакетів напряму.
+  { files: ["scripts/**"], rules: { "no-restricted-imports": ["error", { patterns: [...forbiddenPatterns, tzPattern, redisPattern] }] } },
   // Межі пакетів
   {
     files: ["packages/domain/**"],
@@ -105,7 +116,7 @@ export default tseslint.config(
   },
   {
     files: [TZ_MODULE],
-    rules: { "no-restricted-imports": ["error", { patterns: [...forbiddenPatterns, ...DOMAIN_BOUNDARIES] }] },
+    rules: { "no-restricted-imports": ["error", { patterns: [...forbiddenPatterns, crossPackagePattern, ...DOMAIN_BOUNDARIES] }] },
   },
   {
     files: ["packages/contracts/**"],
@@ -123,7 +134,7 @@ export default tseslint.config(
   },
   {
     files: [REDIS_MODULE],
-    rules: { "no-restricted-imports": ["error", { patterns: [...forbiddenPatterns, tzPattern, DB_BOUNDARY] }] },
+    rules: { "no-restricted-imports": ["error", { patterns: [...forbiddenPatterns, tzPattern, crossPackagePattern, DB_BOUNDARY] }] },
   },
   {
     files: ["apps/web/**"],
