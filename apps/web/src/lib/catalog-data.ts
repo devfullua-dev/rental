@@ -35,7 +35,8 @@ export const cachedAvailability = (id: string, locationId: string) =>
   unstable_cache(
     async () => publicApi(ROUTES.getAvailability, { params: { id }, query: { locationId } }),
     ["availability", id, locationId],
-    { tags: [availabilityTag(id, locationId), catalogTag], revalidate: 60 },
+    // Лише свій тег: catalog скидає кожна бронь, і з ним скидались би календарі всіх моделей.
+    { tags: [availabilityTag(id, locationId)], revalidate: 60 },
   )();
 
 export const cachedUsers = () =>
