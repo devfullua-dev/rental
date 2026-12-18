@@ -63,6 +63,20 @@ describe("логи web (регресія: у web не було рядків з r
   });
 });
 
+describe("регресія: заповнення кешу простежується", () => {
+  it("кожне заповнення кешу — власний requestId у заголовку до api й у лозі web", async () => {
+    const { publicApiResult } = await import("../src/lib/api.ts");
+    const { ROUTES } = await import("@rental/contracts");
+    fetchMock.mockImplementation(async () => problem(404, "not-found"));
+    await publicApiResult(ROUTES.getModel, { params: { id: randomUUID() } });
+    await publicApiResult(ROUTES.getModel, { params: { id: randomUUID() } });
+    const sent = fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get("x-request-id"));
+    expect(sent).toEqual([expect.stringMatching(/^web-cache-[0-9a-f-]{36}$/), expect.stringMatching(/^web-cache-[0-9a-f-]{36}$/)]);
+    expect(sent[0]).not.toBe(sent[1]);
+    expect(logLines.map((l) => l.requestId)).toEqual(sent);
+  });
+});
+
 describe("модель: кешується лише справжній 404", () => {
   it("404 → null, 503 → виняток (не потрапляє в кеш як «не знайдено»)", async () => {
     const { cachedModel } = await import("../src/lib/catalog-data.ts");

@@ -2,6 +2,7 @@ import "server-only";
 // Клієнт API для Server Components і Server Actions. Типи й валідація — лише з contracts.
 // requestId із запиту до web передається в API; cookie сесії — теж.
 import { ProblemDetails, REQUEST_ID_HEADER, type RouteDef, SESSION_COOKIE, makeProblem } from "@rental/contracts";
+import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import type { z } from "zod";
 import { webConfig } from "./config.ts";
@@ -88,9 +89,15 @@ export const api = async <R extends RouteDef>(route: R, input: ApiInput<R> = {})
   });
 };
 
-/** Публічний запит без даних користувача — для кешованих (unstable_cache) функцій. Результат серіалізовний. */
+/**
+ * Публічний запит без даних користувача — для кешованих (unstable_cache) функцій. Результат серіалізовний.
+ * Кожне заповнення кешу має власний requestId (`web-cache-<uuid>`): рядки web і api одного заповнення
+ * знаходяться разом (регресія: усі заповнення мали один id «web-cache» і не простежувались).
+ */
+export const cacheFillRequestId = (): string => `web-cache-${randomUUID()}`;
+
 export const publicApiResult = async <R extends RouteDef>(route: R, input: ApiInput<R> = {}): Promise<{ ok: true; data: Output<R> } | { ok: false; status: number }> => {
-  const r = await call(route, input, { [REQUEST_ID_HEADER]: "web-cache" });
+  const r = await call(route, input, { [REQUEST_ID_HEADER]: cacheFillRequestId() });
   return r.ok ? { ok: true, data: r.data } : { ok: false, status: r.problem.status };
 };
 
